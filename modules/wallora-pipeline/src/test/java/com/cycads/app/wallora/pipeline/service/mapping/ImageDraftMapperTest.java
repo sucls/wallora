@@ -1,0 +1,97 @@
+package com.cycads.app.wallora.pipeline.service.mapping;
+
+import com.cycads.app.wallora.content.domain.ImageDraft;
+import com.cycads.app.wallora.ingest.NormalizedItem;
+import com.cycads.app.wallora.ingest.RightsFlags;
+import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
+
+import java.time.OffsetDateTime;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class ImageDraftMapperTest {
+
+    private final ImageDraftMapper mapper = Mappers.getMapper(ImageDraftMapper.class);
+
+    @Test
+    void mapsContractFieldsAndNullTitleFallsBackToUntitled() {
+        NormalizedItem item = NormalizedItem.builder()
+                .source("met")
+                .externalId("102")
+                .title(null)
+                .author("Claude Lorrain")
+                .sourcePage("https://met.test/art/102")
+                .width(1500)
+                .height(2500)
+                .license("CC0")
+                .licenseUrl("https://license.test")
+                .rightsFlags(RightsFlags.publicDomain())
+                .provenance("{\"via\":\"api\"}")
+                .build();
+        OffsetDateTime now = OffsetDateTime.now();
+
+        ImageDraft draft = mapper.toDraft(item, "images/met/102/original.jpg", now);
+
+        assertThat(draft.title()).isEqualTo("Untitled");
+        assertThat(draft.author()).isEqualTo("Claude Lorrain");
+        assertThat(draft.source()).isEqualTo("met");
+        assertThat(draft.externalId()).isEqualTo("102");
+        assertThat(draft.sourcePage()).isEqualTo("https://met.test/art/102");
+        assertThat(draft.width()).isEqualTo(1500);
+        assertThat(draft.height()).isEqualTo(2500);
+        assertThat(draft.mediaType()).isEqualTo("image");
+        assertThat(draft.license()).isEqualTo("CC0");
+        assertThat(draft.licenseUrl()).isEqualTo("https://license.test");
+        assertThat(draft.originalKey()).isEqualTo("images/met/102/original.jpg");
+        assertThat(draft.fetchedAt()).isEqualTo(now);
+        assertThat(draft.provenance()).containsEntry("via", "api");
+        assertThat(draft.visibility()).isNull();
+        assertThat(draft.rightsFlags())
+                .containsEntry("canCommercial", true)
+                .containsEntry("canRedistribute", true);
+    }
+
+    @Test
+    void nonJsonProvenanceIsKeptAsRaw() {
+        NormalizedItem item = NormalizedItem.builder()
+                .source("site")
+                .externalId("x")
+                .title("T")
+                .width(10)
+                .height(10)
+                .rightsFlags(RightsFlags.restricted())
+                .provenance("not-json")
+                .build();
+
+        ImageDraft draft = mapper.toDraft(item, "k", OffsetDateTime.now());
+
+        assertThat(draft.provenance()).containsEntry("raw", "not-json");
+        assertThat(draft.rightsFlags())
+                .containsEntry("canRedistribute", false)
+                .containsEntry("attributionRequired", true);
+    }
+
+    @Test
+    void snapshotContainsContractFieldsAndRightsFlags() {
+        NormalizedItem item = NormalizedItem.builder()
+                .source("nasa")
+                .externalId("PIA1")
+                .title("Nebula")
+                .width(2000)
+                .height(2000)
+                .rightsFlags(RightsFlags.publicDomain())
+                .categoryHint("astronomy")
+                .build();
+
+        Map<String, Object> snapshot = mapper.snapshot(item);
+
+        assertThat(snapshot)
+                .containsEntry("source", "nasa")
+                .containsEntry("externalId", "PIA1")
+                .containsEntry("width", 2000)
+                .containsEntry("categoryHint", "astronomy");
+        assertThat(snapshot.get("rightsFlags")).isInstanceOf(Map.class);
+    }
+}

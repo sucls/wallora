@@ -1,0 +1,35 @@
+# 构建产物
+target/
+dist/
+build/
+*.class
+*.jar
+!maven-wrapper.jar
+
+# 依赖与本地缓存
+node_modules/
+.mvn/wrapper/maven-wrapper.jar
+*.log
+
+# 环境与密钥（绝不提交）
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.keystore
+
+# 首版本地图片存储（方案 7.7）
+data/
+
+# 采集中间产物
+image-search/
+tools/cc0-preview/assets/
+tools/cc0-preview/*.png
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.cycads.app</groupId>
+    <artifactId>wallora</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>wallora-pipeline</artifactId>
+  <name>wallora-pipeline</name>
+  <description>入库编排：九段管道、批次与逐条状态机、内容落库（依赖 ingest / content / storage）</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.cycads.app</groupId>
+      <artifactId>wallora-common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.cycads.app</groupId>
+      <artifactId>wallora-storage</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.cycads.app</groupId>
+      <artifactId>wallora-content</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.cycads.app</groupId>
+      <artifactId>wallora-ingest</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.mapstruct</groupId>
+      <artifactId>mapstruct</artifactId>
+    </dependency>
+  </dependencies>
+</project>

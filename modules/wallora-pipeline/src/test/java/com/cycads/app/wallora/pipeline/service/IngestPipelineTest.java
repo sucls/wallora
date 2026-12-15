@@ -1,0 +1,305 @@
+package com.cycads.app.wallora.pipeline.service;
+
+import com.cycads.app.wallora.content.domain.Image;
+import com.cycads.app.wallora.content.domain.ImageStatus;
+import com.cycads.app.wallora.content.domain.ImageVisibility;
+import com.cycads.app.wallora.content.query.ImageRepository;
+import com.cycads.app.wallora.ingest.AdapterType;
+import com.cycads.app.wallora.ingest.Candidate;
+import com.cycads.app.wallora.ingest.DiscoverRequest;
+import com.cycads.app.wallora.ingest.FetchedAsset;
+import com.cycads.app.wallora.ingest.IngestAdapter;
+import com.cycads.app.wallora.ingest.IngestAdapterRegistry;
+import com.cycads.app.wallora.ingest.IngestStage;
+import com.cycads.app.wallora.ingest.NormalizedItem;
+import com.cycads.app.wallora.ingest.RightsFlags;
+import com.cycads.app.wallora.pipeline.domain.IngestBatch;
+import com.cycads.app.wallora.pipeline.domain.IngestItem;
+import com.cycads.app.wallora.pipeline.domain.SourceEntity;
+import com.cycads.app.wallora.pipeline.query.IngestBatchRepository;
+import com.cycads.app.wallora.pipeline.query.IngestItemRepository;
+import com.cycads.app.wallora.pipeline.query.SourceRepository;
+import com.cycads.app.wallora.pipeline.service.mapping.ImageDraftMapper;
+import com.cycads.app.wallora.storage.StorageService;
+import org.mapstruct.factory.Mappers;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class IngestPipelineTest {
+
+    private IngestAdapterRegistry registry;
+    private SourceRepository sourceRepository;
+    private IngestBatchRepository batchRepository;
+    private IngestItemRepository itemRepository;
+    private ImageRepository imageRepository;
+    private StorageService storageService;
+    private IngestPipeline pipeline;
+
+    private final List<Image> savedImages = new ArrayList<>();
+    private final List<IngestItem> savedItems = new ArrayList<>();
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setUp() {
+        registry = mock(IngestAdapterRegistry.class);
+        sourceRepository = mock(SourceRepository.class);
+        batchRepository = mock(IngestBatchRepository.class);
+        itemRepository = mock(IngestItemRepository.class);
+        imageRepository = mock(ImageRepository.class);
+        storageService = mock(StorageService.class);
+
+        when(sourceRepository.findByName(anyString())).thenReturn(Optional.empty());
+        when(sourceRepository.save(any(SourceEntity.class))).thenAnswer(inv -> {
+            SourceEntity s = inv.getArgument(0);
+            if (s.getId() == null) {
+                ReflectionTestUtils.setField(s, "id", 1L);
+            }
+            return s;
+        });
+        when(batchRepository.save(any(IngestBatch.class))).thenAnswer(inv -> {
+            IngestBatch b = inv.getArgument(0);
+            if (b.getId() == null) {
+                ReflectionTestUtils.setField(b, "id", 9L);
+            }
+            return b;
+        });
+        when(itemRepository.findBySourceIdAndExternalId(anyLong(), anyString())).thenReturn(Optional.empty());
+        when(itemRepository.save(any(IngestItem.class))).thenAnswer(inv -> {
+            IngestItem it = inv.getArgument(0);
+            savedItems.add(it);
+            return it;
+        });
+        when(imageRepository.existsBySourceAndExternalId(anyString(), anyString())).thenReturn(false);
+        when(imageRepository.save(any(Image.class))).thenAnswer(inv -> {
+            Image img = inv.getArgument(0);
+            savedImages.add(img);
+            return img;
+        });
+        when(storageService.put(anyString(), any(), anyString())).thenAnswer(inv -> inv.getArgument(0));
+
+        ImageDraftMapper mapper = Mappers.getMapper(ImageDraftMapper.class);
+        pipeline = new IngestPipeline(registry, sourceRepository, batchRepository, itemRepository,
+                imageRepository, storageService, new IngestProperties(1200, 0.85), mapper);
+    }
+
+    @Test
+    void storesValidCandidateEndToEnd() {
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("id-1", "https://img/1.png",
+                        Map.of("title", "Nebula", "author", "NASA", "sourcePage", "https://page/1"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "nebula", 5);
+
+        assertThat(summary.discovered()).isEqualTo(1);
+        assertThat(summary.stored()).isEqualTo(1);
+        assertThat(summary.failed()).isZero();
+        assertThat(savedImages).hasSize(1);
+        Image img = savedImages.get(0);
+        assertThat(img.getTitle()).isEqualTo("Nebula");
+        assertThat(img.getSource()).isEqualTo("stub");
+        assertThat(img.getExternalId()).isEqualTo("id-1");
+        assertThat(img.getWidth()).isEqualTo(1500);
+        assertThat(img.getHeight()).isEqualTo(2500);
+        assertThat(img.getStatus()).isEqualTo(ImageStatus.PENDING_REVIEW);
+        assertThat(img.getVisibility()).isEqualTo(ImageVisibility.PUBLIC);
+        assertThat(img.getOriginalKey()).isEqualTo("images/stub/id-1/original.png");
+        assertThat(img.getRightsFlags()).containsEntry("canRedistribute", true);
+        verify(storageService).put(eq("images/stub/id-1/original.png"), any(), eq("image/png"));
+
+        IngestItem last = savedItems.get(savedItems.size() - 1);
+        assertThat(last.getStatus()).isEqualTo(IngestItem.STATUS_SUCCESS);
+        assertThat(last.getStage()).isEqualTo(IngestStage.STORED);
+        assertThat(last.getRawKey()).isEqualTo("raw/stub/id-1.json");
+    }
+
+    @Test
+    void rejectsLowResolutionAtVerifyStageWithoutPersistingImage() {
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("small", "https://img/s.png", Map.of("title", "Small"))),
+                png(600, 800), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "q", 5);
+
+        assertThat(summary.stored()).isZero();
+        assertThat(summary.failed()).isEqualTo(1);
+        assertThat(savedImages).isEmpty();
+        IngestItem last = savedItems.get(savedItems.size() - 1);
+        assertThat(last.getStatus()).isEqualTo(IngestItem.STATUS_FAILED);
+        assertThat(last.getLastError()).contains("分辨率不足");
+    }
+
+    @Test
+    void rejectsLandscapeBelowAspectRatio() {
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("wide", "https://img/w.png", Map.of("title", "Wide"))),
+                png(3000, 1000), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "q", 5);
+
+        assertThat(summary.failed()).isEqualTo(1);
+        assertThat(savedItems.get(savedItems.size() - 1).getLastError()).contains("比例不符");
+    }
+
+    @Test
+    void restrictedRightsAreStoredAsPrivateAndNeverReviewable() {
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("ref-1", "https://img/r.png", Map.of("title", "Ref"))),
+                png(1500, 2500), RightsFlags.restricted());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "q", 5);
+
+        assertThat(summary.stored()).isEqualTo(1);
+        Image img = savedImages.get(0);
+        assertThat(img.getVisibility()).isEqualTo(ImageVisibility.PRIVATE);
+        assertThat(img.getStatus()).isEqualTo(ImageStatus.PRIVATE);
+        assertThat(img.isDistributable()).isFalse();
+    }
+
+    @Test
+    void skipsItemAlreadyIngestedSuccessfully() {
+        IngestItem done = IngestItem.start(1L, 1L, "done-1");
+        done.succeed(IngestStage.STORED, null, Map.of());
+        when(itemRepository.findBySourceIdAndExternalId(eq(1L), eq("done-1"))).thenReturn(Optional.of(done));
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("done-1", "https://img/d.png", Map.of("title", "Done"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "q", 5);
+
+        assertThat(summary.skipped()).isEqualTo(1);
+        assertThat(summary.stored()).isZero();
+        assertThat(savedImages).isEmpty();
+        assertThat(adapter.acquireCalls).isZero();
+        verify(storageService, never()).put(anyString(), any(), anyString());
+    }
+
+    @Test
+    void skipsWhenImageAlreadyExistsBySourceAndExternalId() {
+        when(imageRepository.existsBySourceAndExternalId("stub", "dup")).thenReturn(true);
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("dup", "https://img/dup.png", Map.of("title", "Dup"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "q", 5);
+
+        assertThat(summary.skipped()).isEqualTo(1);
+        assertThat(adapter.acquireCalls).isZero();
+        assertThat(savedImages).isEmpty();
+    }
+
+    @Test
+    void acquireFailureMarksItemFailedWithReason() {
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("boom", "https://img/boom.png", Map.of("title", "Boom"))),
+                null, RightsFlags.publicDomain());
+        adapter.failOnAcquire = "HTTP 500: boom";
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "q", 5);
+
+        assertThat(summary.failed()).isEqualTo(1);
+        IngestItem last = savedItems.get(savedItems.size() - 1);
+        assertThat(last.getStatus()).isEqualTo(IngestItem.STATUS_FAILED);
+        assertThat(last.getLastError()).contains("HTTP 500");
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static byte[] png(int w, int h) {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        try (java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            javax.imageio.ImageIO.write(img, "png", out);
+            return out.toByteArray();
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static final class StubAdapter implements IngestAdapter {
+        private final List<Candidate> candidates;
+        private final byte[] imageBytes;
+        private final RightsFlags rights;
+        int acquireCalls;
+        String failOnAcquire;
+
+        StubAdapter(List<Candidate> candidates, byte[] imageBytes, RightsFlags rights) {
+            this.candidates = candidates;
+            this.imageBytes = imageBytes;
+            this.rights = rights;
+        }
+
+        @Override
+        public String sourceKey() {
+            return "stub";
+        }
+
+        @Override
+        public AdapterType adapterType() {
+            return AdapterType.API;
+        }
+
+        @Override
+        public List<Candidate> discover(DiscoverRequest request) {
+            return candidates;
+        }
+
+        @Override
+        public FetchedAsset acquire(Candidate candidate) {
+            acquireCalls++;
+            if (failOnAcquire != null) {
+                throw new IllegalStateException(failOnAcquire);
+            }
+            return new FetchedAsset(imageBytes, "image/png", "{\"ok\":true}");
+        }
+
+        @Override
+        public NormalizedItem normalize(Candidate candidate, FetchedAsset asset) {
+            int[] size = sizeOf(asset.bytes());
+            return new NormalizedItem("stub", candidate.externalId(),
+                    candidate.hints().getOrDefault("title", "Untitled"),
+                    candidate.hints().get("author"),
+                    candidate.hints().get("sourcePage"),
+                    size[0], size[1], "image", "Stub License", "https://license.test",
+                    rights, "art", null);
+        }
+    }
+
+    private static int[] sizeOf(byte[] bytes) {
+        try (javax.imageio.stream.ImageInputStream in =
+                     javax.imageio.ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(bytes))) {
+            java.util.Iterator<javax.imageio.ImageReader> readers = javax.imageio.ImageIO.getImageReaders(in);
+            javax.imageio.ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                return new int[]{reader.getWidth(0), reader.getHeight(0)};
+            } finally {
+                reader.dispose();
+            }
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

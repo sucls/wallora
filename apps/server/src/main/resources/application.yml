@@ -1,0 +1,84 @@
+spring:
+  application:
+    name: wallora-server
+
+  datasource:
+    url: ${WALLORA_DB_URL:jdbc:postgresql://localhost:5433/wallora}
+    username: ${WALLORA_DB_USER:wallora}
+    password: ${WALLORA_DB_PASSWORD:wallora}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # 结构由 Flyway 管理，禁止 Hibernate 建表
+    properties:
+      hibernate:
+        jdbc.batch_size: 200      # 批量入库，配 flush/clear 使用（方案 7.6）
+        order_inserts: true
+        order_updates: true
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${WALLORA_PORT:8080}
+  shutdown: graceful              # 优雅停机：先停止接收新请求再处理完在途请求
+  error:
+    include-stacktrace: never     # 兜底：绝不把堆栈返回给客户端
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true             # /actuator/health/liveness 与 /readiness
+      show-details: never
+
+wallora:
+  storage:
+    provider: ${WALLORA_STORAGE_PROVIDER:local}   # local | oss
+    local-root: ${WALLORA_STORAGE_ROOT:../../data}   # 相对 apps/server 运行目录，指回项目根 data/；key 自带 images/ raw/ 前缀
+    sign-secret: ${WALLORA_SIGN_SECRET:dev-only-change-me}
+    default-ttl-seconds: 900
+  ingest:
+    # 入库门槛（方案 3.3 第 9–10 条）：改这里即可，不必改代码
+    min-long-side: 1200          # 做 1080p 派生至少要 1200px
+    min-aspect-ratio: 0.85       # h/w 下限；低于此值视为横图，裁成手机竖版损失过大
+    # 站点型适配器（HTML 提取）：每个站点一段配置，新增站点只加配置不写 Java 类
+    # 规则见方案 6.2.1；默认 redistributable=false（入库即 PRIVATE，不对外发布）
+    # 示例（默认注释，接入前先确认该站 robots.txt 与条款）：
+    # sites:
+    #   - name: example-site
+    #     list-url-template: "https://example.com/search?q={query}&page={page}"
+    #     item-selector: "div.card"
+    #     link-selector: "a.thumb"
+    #     image-selector: "img"
+    #     image-attr: "data-src"
+    #     title-selector: "h3.title"
+    #     author-selector: "span.author"
+    #     max-pages: 3
+    #     license: "Example Site License"
+    #     license-url: "https://example.com/license"
+    #     redistributable: false
+    #     attribution-required: true
+    #     delay-ms: 800
+    sites: []
+  quota:
+    guest-daily: 3
+    user-daily: 10
+    max-variant: hd1080
+  web:
+    cors:
+      # 显式来源，禁止 *；portal-web 默认 5173，admin-web 默认 8000
+      allowed-origins: ${WALLORA_CORS_ORIGINS:http://localhost:5173,http://localhost:8000}
+
+logging:
+  level:
+    com.cycads.app.wallora: INFO

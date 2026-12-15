@@ -1,0 +1,6 @@
+# 生产 profile：结构化 JSON 日志（ECS 格式），便于采集与按 requestId 检索。
+# 启动：--spring.profiles.active=prod
+logging:
+  structured:
+    format:
+      console: ecs

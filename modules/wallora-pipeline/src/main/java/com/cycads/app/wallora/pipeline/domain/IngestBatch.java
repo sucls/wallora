@@ -1,0 +1,84 @@
+package com.cycads.app.wallora.pipeline.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.time.OffsetDateTime;
+import java.util.Map;
+
+/**
+ * 一次采集批次（ingest_batches）。对账用：发现 / 取回 / 入库 / 跳过 / 失败 各多少条。
+ */
+@Entity
+@Table(name = "ingest_batches")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class IngestBatch {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "source_id", nullable = false)
+    private Long sourceId;
+
+    /** schedule|manual|upload|rescan */
+    @Column(name = "trigger", nullable = false, length = 16)
+    private String trigger;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> params = Map.of();
+
+    @Column(name = "started_at", nullable = false)
+    private OffsetDateTime startedAt;
+
+    @Column(name = "finished_at")
+    private OffsetDateTime finishedAt;
+
+    @Column(name = "n_discovered", nullable = false)
+    private int nDiscovered;
+
+    @Column(name = "n_fetched", nullable = false)
+    private int nFetched;
+
+    @Column(name = "n_published", nullable = false)
+    private int nPublished;
+
+    @Column(name = "n_skipped", nullable = false)
+    private int nSkipped;
+
+    @Column(name = "n_failed", nullable = false)
+    private int nFailed;
+
+    public static IngestBatch start(Long sourceId, String trigger, Map<String, Object> params) {
+        IngestBatch b = new IngestBatch();
+        b.sourceId = sourceId;
+        b.trigger = trigger == null || trigger.isBlank() ? "manual" : trigger;
+        b.params = params == null ? Map.of() : Map.copyOf(params);
+        b.startedAt = OffsetDateTime.now();
+        return b;
+    }
+
+    public void recordDiscovered(int n) {
+        this.nDiscovered = Math.max(0, n);
+    }
+
+    /** 结束批次并写入计数；nPublished 由后续审核发布阶段维护，本阶段恒 0。 */
+    public void finish(int fetched, int published, int skipped, int failed) {
+        this.nFetched = fetched;
+        this.nPublished = published;
+        this.nSkipped = skipped;
+        this.nFailed = failed;
+        this.finishedAt = OffsetDateTime.now();
+    }
+}
