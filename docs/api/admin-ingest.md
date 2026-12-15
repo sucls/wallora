@@ -1,7 +1,7 @@
 # 管理端接口：图源与采集（阶段 1 · 开发态）
 
 > 所有响应统一外壳：`{ "code": 0, "message": "ok", "data": ... }`；失败时 `code` 为错误码（见 `ErrorCode`），HTTP 状态随错误码映射。
-> **鉴权尚未接入**（阶段 2 账号模块落地管理员角色后补），当前仅限本机/内网开发环境使用。
+> **需要管理员令牌**：`Authorization: Bearer <accessToken>`，且账号 `role=admin`。无/无效令牌返回 401，已登录但非管理员返回 403。管理员账号通过 `WALLORA_ADMIN_EMAIL` / `WALLORA_ADMIN_PASSWORD` 首次启动引导创建（见 `docs/api/auth.md`）。
 
 ## 图源
 
@@ -60,10 +60,13 @@
     "license-url": "https://creativecommons.org/publicdomain/zero/1.0/",
     "redistributable": true,
     "attribution-required": false,
-    "category-hint": "art"
+    "category-hint": "art",
+    "sync": {"query": "landscape", "limit": 20}
   }
 }
 ```
+
+- `sync`（可选）：写了即参与定时采集（`{query, limit, enabled}`，`enabled` 缺省 true）；不写则只能手工触发。
 
 - `config.name` 可省略（服务端补为 `name`）；若填写则必须与 `name` 一致。
 - 保存前按运行时链路校验：未知键、缺 `license`、缺 `items-path`、未知模板变量、`${ENV}` 未设置、缺 `license-allowed` 等均返回 400 且不落库。
@@ -111,4 +114,5 @@
 | 请求 | `method`（GET/POST）、`headers`、`body`、`pagination` | `user-agent`、`delay-ms`、robots 自动守卫 |
 | 解析 | `items-path`、`fields.*`（点路径 + `[n]`） | `item-selector`、`link-selector`、`image-selector` 等 CSS 选择器 |
 | 许可 | `license`、`license-url`、`redistributable`、`attribution-required`、`license-field` / `license-allowed` | 同左（无 `license-field` 闸门） |
+| 定时 | `sync: {query, limit, enabled}` | 同左 |
 | 密钥 | `${ENV_NAME}` 写在 `params` / `headers` / `image-headers` 值中 | 不需密钥 |

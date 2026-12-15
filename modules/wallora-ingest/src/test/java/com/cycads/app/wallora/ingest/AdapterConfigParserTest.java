@@ -1,6 +1,8 @@
 package com.cycads.app.wallora.ingest;
 
 import com.cycads.app.wallora.ingest.api.ApiProfile;
+import com.cycads.app.wallora.ingest.api.DeclarativeApiAdapter;
+import com.cycads.app.wallora.ingest.api.HttpTransport;
 import com.cycads.app.wallora.ingest.site.SiteProfile;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -67,6 +69,65 @@ class AdapterConfigParserTest {
         assertThat(api.pagination().paged()).isFalse();
         assertThat(api.pagination().maxPages()).isEqualTo(1);
         assertThat(api.fields().imageUrl()).containsExactly("images.full", "images.web");
+    }
+
+    @Test
+    void parsesSyncPolicyAndExposesItOnAdapter() {
+        ApiProfile api = parser.api(map("""
+                {
+                  "name": "synced-api",
+                  "base-url": "https://api.example.test",
+                  "items-path": "data",
+                  "fields": {"external-id": "id", "image-url": ["url"]},
+                  "license": "CC0",
+                  "sync": {"query": " landscape ", "limit": 5}
+                }
+                """));
+        assertThat(api.sync()).isNotNull();
+        assertThat(api.sync().isEnabled()).isTrue();
+        assertThat(api.sync().query()).isEqualTo("landscape");
+        assertThat(api.sync().limit()).isEqualTo(5);
+        HttpTransport noop = url -> new HttpTransport.Response(200, new byte[0], null);
+        assertThat(new DeclarativeApiAdapter(api, noop, var -> null).syncPolicy()).isPresent();
+
+        ApiProfile disabled = parser.api(map("""
+                {
+                  "name": "unsynced-api",
+                  "base-url": "https://api.example.test",
+                  "items-path": "data",
+                  "fields": {"external-id": "id", "image-url": ["url"]},
+                  "license": "CC0",
+                  "sync": {"enabled": false}
+                }
+                """));
+        assertThat(disabled.sync().isEnabled()).isFalse();
+        assertThat(disabled.sync().limit()).isEqualTo(20);
+
+        SiteProfile site = parser.site(map("""
+                {
+                  "name": "synced-site",
+                  "list-url-template": "https://img.example.test/search?q={query}&page={page}",
+                  "item-selector": "div.card",
+                  "license": "Demo License",
+                  "sync": {"query": "star"}
+                }
+                """));
+        assertThat(site.sync().isEnabled()).isTrue();
+        assertThat(site.sync().query()).isEqualTo("star");
+
+        SiteProfile plain = parser.site(map("""
+                {
+                  "name": "plain-site",
+                  "list-url-template": "https://img.example.test/search?q={query}&page={page}",
+                  "item-selector": "div.card",
+                  "license": "Demo License"
+                }
+                """));
+        assertThat(plain.sync()).isNull();
+        SyncPolicy clamped = new SyncPolicy(null, null, 500);
+        assertThat(clamped.isEnabled()).isTrue();
+        assertThat(clamped.query()).isEmpty();
+        assertThat(clamped.limit()).isEqualTo(100);
     }
 
     @Test

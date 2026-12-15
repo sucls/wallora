@@ -42,7 +42,9 @@ class DeclarativeSourcesBindingTest {
                         "wallora.ingest.apis[0].fields.image-url[0]=images.full",
                         "wallora.ingest.apis[0].fields.image-url[1]=images.web",
                         "wallora.ingest.apis[0].license=CC0 1.0",
-                        "wallora.ingest.apis[0].redistributable=true")
+                        "wallora.ingest.apis[0].redistributable=true",
+                        "wallora.ingest.apis[0].sync.query=landscape",
+                        "wallora.ingest.apis[0].sync.limit=7")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     DeclarativeSources sources = context.getBean(DeclarativeSources.class);
@@ -57,6 +59,10 @@ class DeclarativeSourcesBindingTest {
                         assertThat(api.params()).containsEntry("q", "{query}");
                         assertThat(api.fields().imageUrl()).containsExactly("images.full", "images.web");
                         assertThat(api.redistributable()).isTrue();
+                        assertThat(api.sync()).isNotNull();
+                        assertThat(api.sync().isEnabled()).isTrue();
+                        assertThat(api.sync().query()).isEqualTo("landscape");
+                        assertThat(api.sync().limit()).isEqualTo(7);
                         assertThat(api).extracting(ApiProfile::baseUrl).isEqualTo("https://api.example.test");
                     });
                     IngestProperties thresholds = context.getBean(IngestProperties.class);

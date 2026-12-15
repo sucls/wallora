@@ -47,6 +47,16 @@ wallora:
     local-root: ${WALLORA_STORAGE_ROOT:../../data}   # 相对 apps/server 运行目录，指回项目根 data/；key 自带 images/ raw/ 前缀
     sign-secret: ${WALLORA_SIGN_SECRET:dev-only-change-me}
     default-ttl-seconds: 900
+  auth:
+    # JWT 签名密钥（HS256）；生产 profile 下必须由 WALLORA_AUTH_SECRET 注入 ≥32 位随机串，否则拒绝启动
+    secret: ${WALLORA_AUTH_SECRET:dev-only-change-me}
+    access-ttl-seconds: 7200          # access token 有效期 2h
+    refresh-ttl-seconds: 2592000      # refresh token 有效期 30d
+    guest-ttl-seconds: 604800         # 游客匿名 token 有效期 7d
+    issuer: wallora
+    # 引导管理员：仅当该邮箱尚未注册时在启动时创建 admin 账号；留空则不创建（不设默认口令）
+    bootstrap-admin-email: ${WALLORA_ADMIN_EMAIL:}
+    bootstrap-admin-password: ${WALLORA_ADMIN_PASSWORD:}
   ingest:
     # 入库门槛（方案 3.3 第 9–10 条）：改这里即可，不必改代码
     min-long-side: 1200
@@ -94,6 +104,12 @@ wallora:
     #    redistributable: true
     #    attribution-required: false
     #    category-hint: "art"
+    # 定时增量采集：每个 tick 为「声明了 sync 块且未 disabled」的声明式图源各跑一批；触发方式记为 schedule
+    # 没有图源配置 sync 时每轮空转；多实例部署需改分布式调度
+    schedule:
+      enabled: ${WALLORA_INGEST_SCHEDULE_ENABLED:true}
+      interval-seconds: 1800
+      initial-delay-seconds: 60
   quota:
     guest-daily: 3
     user-daily: 10

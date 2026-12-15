@@ -1,0 +1,95 @@
+# 账号与认证接口（`/api/v1/auth`）
+
+> 统一响应外壳 `{ "code": 0, "message": "ok", "data": ... }`；错误时 HTTP 状态随错误码映射（400/401/404）。
+> 令牌放在请求头：`Authorization: Bearer <accessToken>`。字段命名与实现见方案 7.10。
+
+## 角色与令牌
+
+| 角色 | 来源 | 有效期 | 说明 |
+|---|---|---|---|
+| `guest` | `POST /api/v1/auth/guest` | 7 天（无 refresh） | 匿名浏览；带 `deviceFp`，作为游客配额计数主体 |
+| `user` | 注册 / 登录 | access 2h + refresh 30d | 普通注册用户 |
+| `admin` | 引导管理员创建 | access 2h + refresh 30d | 才能访问 `/api/admin/**` |
+
+- `accessToken` 过期后：客户端用 `refreshToken` 调 `/refresh` 换新的一对；公开接口在无令牌/过期时按匿名处理，不会阻断浏览。
+- 首版未接入短信/邮件通道：手机号、邮箱只做格式与唯一性校验，未验证可达性。
+- 首个管理员：部署时设置 `WALLORA_ADMIN_EMAIL` 与 `WALLORA_ADMIN_PASSWORD`（≥8 位），首次启动且该邮箱未注册时创建；未设置则不创建任何管理员，管理端接口保持不可用。
+
+## 接口
+
+### `POST /api/v1/auth/guest` — 游客登记 / 续期
+
+```json
+{ "deviceFp": "a1b2c3d4e5f6a7b8c9d0" }
+```
+
+- `deviceFp` 由客户端生成，16–64 位字母、数字、`_`、`-`；格式不合法返回 400。
+- 设备首次出现则插入 `devices`，已存在则刷新 `last_ip` / `last_active_at`。
+
+响应 `data`：
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIs...",
+  "tokenType": "Bearer",
+  "expiresIn": 604800,
+  "role": "guest",
+  "deviceFp": "a1b2c3d4e5f6a7b8c9d0"
+}
+```
+
+### `POST /api/v1/auth/register` — 注册并登录
+
+```json
+{ "email": "ada@example.com", "phone": null, "password": "your-password", "nickname": "Ada" }
+```
+
+- 邮箱与手机号至少填一个；密码 8–64 位（BCrypt 存储）；昵称可省略（默认取邮箱前缀或手机号后四位）。
+- 重复邮箱/手机号返回 400；成功返回与登录相同的令牌结构（含 `refreshToken`、`userId`、`role`）。
+
+### `POST /api/v1/auth/login` — 登录
+
+```json
+{ "account": "ada@example.com", "password": "your-password" }
+```
+
+`account` 可传邮箱或手机号；失败统一返回 401 `code=40100`「账号或密码错误」。
+
+### `POST /api/v1/auth/refresh` — 刷新令牌
+
+```json
+{ "refreshToken": "eyJhbGciOiJIUzI1NiIs..." }
+```
+
+仅接受 `typ=refresh` 的令牌且账号仍为 `active`；返回新的 access + refresh。access token 传到这里会被拒绝。
+
+### `GET /api/v1/auth/me` — 当前身份
+
+需携带有效令牌（游客也可调用）：
+
+```json
+{ "role": "user", "userId": 5, "deviceFp": null, "email": "ada@example.com", "phone": null, "nickname": "Ada" }
+```
+
+无令牌或令牌失效返回 401。
+
+### `POST /api/v1/auth/deactivate` — 注销账号
+
+需登录账号（游客令牌返回 401「需要登录账号」）。将账号置为 `disabled`：保留数据用于审计，`refresh` 立即失效，已签发 access 最迟在有效期后失效；登录返回 401。
+
+## curl 示例
+
+```bash
+# 游客
+curl -s -X POST http://localhost:8080/api/v1/auth/guest \
+  -H 'Content-Type: application/json' -d '{"deviceFp":"a1b2c3d4e5f6a7b8c9d0"}'
+
+# 管理员登录（需先通过 WALLORA_ADMIN_EMAIL / WALLORA_ADMIN_PASSWORD 创建）
+TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"account":"admin@example.com","password":"your-admin-password"}' \
+  | python -c 'import sys,json;print(json.load(sys.stdin)["data"]["accessToken"])')
+
+# 管理端接口需管理员令牌
+curl -s http://localhost:8080/api/admin/sources -H "Authorization: Bearer $TOKEN"
+```

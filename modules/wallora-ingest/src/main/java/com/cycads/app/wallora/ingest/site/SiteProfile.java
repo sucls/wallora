@@ -1,6 +1,7 @@
 package com.cycads.app.wallora.ingest.site;
 
 import com.cycads.app.wallora.ingest.SourceKeys;
+import com.cycads.app.wallora.ingest.SyncPolicy;
 
 /**
  * 站点型适配器的声明式配置：一个站点一份配置，不写一个 Java 类。
@@ -28,7 +29,9 @@ public record SiteProfile(
         String licenseUrl,
         boolean redistributable,
         Boolean attributionRequired,
-        Long delayMs
+        Long delayMs,
+        /** 定时采集策略（可选）；写了 sync 块即参与调度，enabled=false 可关闭。 */
+        SyncPolicy sync
 ) {
     public static final String DEFAULT_USER_AGENT = "WalloraBot/0.1 (+https://wallora.example/bot)";
 

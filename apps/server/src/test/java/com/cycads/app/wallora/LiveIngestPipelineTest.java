@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>管道幂等，可重复执行：已入库条目会被计入 skipped 而非重复写入。
  */
-@SpringBootTest
+@SpringBootTest(properties = "wallora.ingest.schedule.enabled=false")
 @EnabledIfEnvironmentVariable(named = "WALLORA_LIVE", matches = "true")
 class LiveIngestPipelineTest {
 

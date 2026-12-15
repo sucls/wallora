@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>默认跳过，显式开启：{@code WALLORA_LIVE=true mvn -pl apps/server test -Dtest=LiveDeclarativeApiTest}
  * 需要本地 PostgreSQL（5433）已启动且 Flyway 已迁移。可重复执行：已入库条目计入 skipped。
  */
-@SpringBootTest
+@SpringBootTest(properties = "wallora.ingest.schedule.enabled=false")
 @EnabledIfEnvironmentVariable(named = "WALLORA_LIVE", matches = "true")
 class LiveDeclarativeApiTest {
 

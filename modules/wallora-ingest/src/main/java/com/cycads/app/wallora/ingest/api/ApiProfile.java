@@ -1,6 +1,7 @@
 package com.cycads.app.wallora.ingest.api;
 
 import com.cycads.app.wallora.ingest.SourceKeys;
+import com.cycads.app.wallora.ingest.SyncPolicy;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -67,7 +68,9 @@ public record ApiProfile(
         /** 是否强制署名；未显式配置时默认 true。 */
         Boolean attributionRequired,
         String categoryHint,
-        Long delayMs
+        Long delayMs,
+        /** 定时采集策略（可选）；写了 sync 块即参与调度，enabled=false 可关闭。 */
+        SyncPolicy sync
 ) {
 
     public static final String DEFAULT_USER_AGENT = "WalloraBot/0.1 (+https://wallora.example/bot)";

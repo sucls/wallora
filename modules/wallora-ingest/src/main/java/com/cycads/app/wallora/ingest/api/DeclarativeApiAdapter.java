@@ -7,6 +7,7 @@ import com.cycads.app.wallora.ingest.FetchedAsset;
 import com.cycads.app.wallora.ingest.IngestAdapter;
 import com.cycads.app.wallora.ingest.NormalizedItem;
 import com.cycads.app.wallora.ingest.RightsFlags;
+import com.cycads.app.wallora.ingest.SyncPolicy;
 import com.cycads.app.wallora.ingest.site.ImageDimensions;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,6 +20,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -65,6 +67,11 @@ public class DeclarativeApiAdapter implements IngestAdapter {
     @Override
     public AdapterType adapterType() {
         return AdapterType.API;
+    }
+
+    @Override
+    public Optional<SyncPolicy> syncPolicy() {
+        return Optional.ofNullable(profile.sync());
     }
 
     @Override

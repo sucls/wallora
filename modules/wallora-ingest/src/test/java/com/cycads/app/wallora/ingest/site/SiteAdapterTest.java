@@ -82,7 +82,7 @@ class SiteAdapterTest {
                 "div.card", "a.thumb", "href", "img", "data-src",
                 "h3.t", "span.a", detailSelector, "src",
                 2, "WalloraBot/0.1", "Demo License", "https://img.example.test/license",
-                false, null, 0L);
+                false, null, 0L, null);
     }
 
     private static byte[] png(int w, int h) {

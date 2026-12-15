@@ -7,6 +7,7 @@ import com.cycads.app.wallora.ingest.FetchedAsset;
 import com.cycads.app.wallora.ingest.IngestAdapter;
 import com.cycads.app.wallora.ingest.NormalizedItem;
 import com.cycads.app.wallora.ingest.RightsFlags;
+import com.cycads.app.wallora.ingest.SyncPolicy;
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -24,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -54,6 +56,11 @@ public class SiteAdapter implements IngestAdapter {
     @Override
     public AdapterType adapterType() {
         return AdapterType.SITE;
+    }
+
+    @Override
+    public Optional<SyncPolicy> syncPolicy() {
+        return Optional.ofNullable(profile.sync());
     }
 
     @Override

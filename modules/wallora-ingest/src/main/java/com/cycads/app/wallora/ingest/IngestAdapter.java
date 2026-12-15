@@ -1,6 +1,7 @@
 package com.cycads.app.wallora.ingest;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 采集适配器 SPI（见方案 6.2）。五类实现：api / site / upload / directory / generate。
@@ -31,4 +32,11 @@ public interface IngestAdapter {
 
     /** 映射为统一契约，并给出权限位。 */
     NormalizedItem normalize(Candidate candidate, FetchedAsset asset);
+
+    /**
+     * 定时采集策略：声明式图源返回配置的 {@code sync} 块；未配置或代码 Bean 默认不参与调度。
+     */
+    default Optional<SyncPolicy> syncPolicy() {
+        return Optional.empty();
+    }
 }
