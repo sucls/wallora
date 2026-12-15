@@ -1,5 +1,7 @@
 package com.cycads.app.wallora.ingest.site;
 
+import com.cycads.app.wallora.ingest.SourceKeys;
+
 /**
  * 站点型适配器的声明式配置：一个站点一份配置，不写一个 Java 类。
  *
@@ -31,8 +33,8 @@ public record SiteProfile(
     public static final String DEFAULT_USER_AGENT = "WalloraBot/0.1 (+https://wallora.example/bot)";
 
     public SiteProfile {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("站点配置缺少 name");
+        if (!SourceKeys.isValid(name)) {
+            throw new IllegalArgumentException("站点 name 不合法（小写字母/数字/-/_，2-63 位）: " + name);
         }
         if (listUrlTemplate == null || listUrlTemplate.isBlank()) {
             throw new IllegalArgumentException("站点 " + name + " 缺少 listUrlTemplate");

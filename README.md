@@ -56,6 +56,7 @@ apps/server ──> wallora-account / wallora-quota / wallora-content / wallora-
 - 映射（`NormalizedItem → ImageDraft`）走 MapStruct `ImageDraftMapper`，不手写逐字段拷贝
 - 实体只用 Lombok `@Getter` + `@NoArgsConstructor(PROTECTED)`，状态变更走领域方法，不开放 setter
 - 单方法不超过 50 行；构建使用 Lombok 1.18.48 + MapStruct 1.6.3（注解处理器顺序：Lombok → binding → MapStruct）
+- 声明式适配器配置：YAML 按 `wallora.ingest.sites` / `apis` 直接绑定（`DeclarativeSources`）；库内 `sources.config` 用 kebab-case 同构键名，严格解析（未知键报错）
 
 ## 环境要求
 
@@ -85,8 +86,8 @@ curl http://localhost:8080/api/v1/ping
 
 ## 当前进度
 
-- 方案 v1.4.11 定稿；采集架构为「一条管道 + 五类适配器」
-- 多模块（9 个）全量构建通过（Spring Boot 4.2.0 + JDK 17）；`mvn -B test` **67 个测试**（63 执行 + 4 个默认跳过的真实接口/真实库测试：3 个接口冒烟 + 1 个真实库入库）
+- 方案 v1.4.14 定稿；采集架构为「一条管道 + 五类适配器」
+- 多模块（9 个）全量构建通过（Spring Boot 4.2.0 + JDK 17）；`mvn -B test` **91 个测试**（86 执行 + 5 个默认跳过的真实接口/真实库测试）
 - **真实库冒烟已通过**（2026-12-15）：Docker compose（PG 16 → 5433、Redis 7 → 6379）启动后，
   Flyway 应用 V1 迁移建出 22 张业务表，Hibernate `ddl-auto=validate` 通过，`/actuator/health` 为 UP
 - **真实入库已验证**：`IngestPipeline` 跑 Cleveland `landscape` 落库 1 张（1536×1931，`pending_review` / `public`），
@@ -94,16 +95,18 @@ curl http://localhost:8080/api/v1/ping
 - 基础设施：统一错误码带 HTTP 状态、请求 ID 过滤器、CORS 显式来源、优雅停机、Actuator 探针、prod 结构化日志、存储密钥启动校验
 - 内容域：`Image.create` 唯一构造入口、`publish/reject/disable` 状态受控、`visibility` 私有归档硬闸门；
   枚举以**小写**入库（`ImageStatusConverter` / `ImageVisibilityConverter` / `IngestStageConverter`），与数据库默认值、check 约束、原生 SQL 一致
-- 采集适配器：API 型三家 `ClevelandAdapter` / `NasaAdapter` / `MetAdapter`（真实接口冒烟通过）；站点型为声明式 `SiteProfile` 配置驱动
+- 采集适配器：API 型三家 `ClevelandAdapter` / `NasaAdapter` / `MetAdapter`（真实接口冒烟通过）；声明式 API（`ApiProfile`：method / url / params / headers / body / 分页 / 字段路径 / 许可闸门）覆盖常规 JSON 接口；站点型为声明式 `SiteProfile`（HTML 选择器 + robots 守卫）
+- 配置双来源：YAML（`wallora.ingest.sites` / `apis`）与数据库 `sources.config`（kebab-case 同构）；优先级 库内配置 > YAML > 代码 Bean；库内配置经管理接口写入后 `reload()` 热刷新，无效行跳过并回退默认定义，密钥只写 `${ENV}`
 - 入库管道（`wallora-pipeline`）：`IngestPipeline` 打通 discover → acquire → normalize → verify → 存原图与 raw → 落库；
-  维护 `ingest_batches` / `ingest_items` 状态机，幂等跳过与失败重试
+  维护 `ingest_batches` / `ingest_items` 状态机，幂等跳过与失败重试；实现 ingest 的 `AdapterDefinitionProvider` 端口读取库内图源
+- 管理端接口（开发态未鉴权，见 `docs/api/admin-ingest.md`）：`/api/admin/sources` 图源查/增/改（api / site 声明式配置）；`/api/admin/ingest/runs` 手工触发采集；`/api/admin/ingest/batches`、`/batches/{id}/items` 批次与逐条状态；图源停用后拒绝运行（409）
 - 本地存储根：`WALLORA_STORAGE_ROOT=../../data`（相对 `apps/server`），key 自带 `images/`、`raw/` 前缀
 - 工程规范：Lombok（实体 @Getter / 服务 @RequiredArgsConstructor / @Slf4j / 记录类 @Builder）+ MapStruct（`ImageDraftMapper` 负责 NormalizedItem → ImageDraft 映射）；方法 ≤ 50 行；ArchUnit 7 条模块边界规则
 - 数据模型：22 张表
 
 未完成：
 
-- 管道触发入口（管理端接口或调度任务）
+- 定时增量调度（当前仅手工触发批次）；管理端鉴权（待账号模块的管理员角色）
 - worker 派生管线（裁切/WebP/AVIF）、审核队列与标签归类、分类归档到 `categories`
 - 对外内容接口（列表 / 检索 / 下载配额）
 

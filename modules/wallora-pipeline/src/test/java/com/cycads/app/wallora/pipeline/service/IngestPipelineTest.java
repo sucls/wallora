@@ -1,5 +1,7 @@
 package com.cycads.app.wallora.pipeline.service;
 
+import com.cycads.app.wallora.common.error.BusinessException;
+import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.content.domain.Image;
 import com.cycads.app.wallora.content.domain.ImageStatus;
 import com.cycads.app.wallora.content.domain.ImageVisibility;
@@ -32,6 +34,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -224,6 +227,19 @@ class IngestPipelineTest {
         IngestItem last = savedItems.get(savedItems.size() - 1);
         assertThat(last.getStatus()).isEqualTo(IngestItem.STATUS_FAILED);
         assertThat(last.getLastError()).contains("HTTP 500");
+    }
+
+    @Test
+    void disabledSourceIsRejectedBeforeBatchStarts() {
+        SourceEntity disabled = SourceEntity.declared("stub", "api", "x", false, Map.of());
+        when(sourceRepository.findByName("stub")).thenReturn(Optional.of(disabled));
+        when(registry.require("stub")).thenReturn(new StubAdapter(List.of(), png(1500, 2500), RightsFlags.publicDomain()));
+
+        assertThatThrownBy(() -> pipeline.run("stub", "q", 5))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).errorCode())
+                .isEqualTo(ErrorCode.INGEST_SOURCE_DISABLED);
+        verify(batchRepository, never()).save(any(IngestBatch.class));
     }
 
     // ------------------------------------------------------------------ helpers

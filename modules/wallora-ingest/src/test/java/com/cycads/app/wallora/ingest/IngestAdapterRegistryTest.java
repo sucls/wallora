@@ -3,13 +3,14 @@ package com.cycads.app.wallora.ingest;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class IngestAdapterRegistryTest {
 
-    /** 最小桩适配器：只用于验证注册表按 sourceKey 索引与按类型筛选。 */
+    /** 最小桩适配器：只用于验证注册表按 sourceKey 索引、覆盖与刷新。 */
     private static class StubAdapter implements IngestAdapter {
         private final String key;
         private final AdapterType type;
@@ -45,6 +46,34 @@ class IngestAdapterRegistryTest {
         }
     }
 
+    /** 可切换内容的来源桩：overrides=false 走严格模式，true 覆盖已有。 */
+    private static class StubProvider implements AdapterDefinitionProvider {
+        private final String name;
+        private final boolean overrides;
+        final AtomicReference<List<IngestAdapter>> definitions;
+
+        StubProvider(String name, boolean overrides, List<IngestAdapter> initial) {
+            this.name = name;
+            this.overrides = overrides;
+            this.definitions = new AtomicReference<>(initial);
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public boolean overrides() {
+            return overrides;
+        }
+
+        @Override
+        public List<IngestAdapter> adapters() {
+            return definitions.get();
+        }
+    }
+
     private final IngestAdapterRegistry registry = new IngestAdapterRegistry(List.of(
             new StubAdapter("met", AdapterType.API),
             new StubAdapter("cleveland", AdapterType.API),
@@ -68,5 +97,44 @@ class IngestAdapterRegistryTest {
     void filtersByAdapterType() {
         assertThat(registry.byType(AdapterType.API)).hasSize(2);
         assertThat(registry.byType(AdapterType.GENERATE)).isEmpty();
+    }
+
+    @Test
+    void strictProviderDuplicateIsConfigurationError() {
+        StubProvider yaml = new StubProvider("yaml", false,
+                List.of(new StubAdapter("met", AdapterType.API)));
+        IngestAdapterRegistry strict = new IngestAdapterRegistry(List.of(new StubAdapter("met", AdapterType.API)),
+                List.of(yaml));
+
+        assertThatThrownBy(strict::sourceKeys)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("重复的 sourceKey: met");
+    }
+
+    @Test
+    void overrideProviderReplacesSameKeyAndAddsNewOnes() {
+        StubProvider db = new StubProvider("db", true, List.of(
+                new StubAdapter("met", AdapterType.SITE),
+                new StubAdapter("db-only", AdapterType.API)));
+        IngestAdapterRegistry layered = new IngestAdapterRegistry(
+                List.of(new StubAdapter("met", AdapterType.API)), List.of(db));
+
+        assertThat(layered.sourceKeys()).containsExactly("met", "db-only");
+        assertThat(layered.require("met").adapterType()).isEqualTo(AdapterType.SITE);
+        assertThat(layered.require("db-only").adapterType()).isEqualTo(AdapterType.API);
+    }
+
+    @Test
+    void reloadPicksUpProviderChanges() {
+        StubProvider db = new StubProvider("db", true, List.of(new StubAdapter("first", AdapterType.API)));
+        IngestAdapterRegistry layered = new IngestAdapterRegistry(List.of(), List.of(db));
+        assertThat(layered.find("first")).isPresent();
+        assertThat(layered.find("second")).isEmpty();
+
+        db.definitions.set(List.of(new StubAdapter("second", AdapterType.API)));
+        layered.reload();
+
+        assertThat(layered.find("first")).isEmpty();
+        assertThat(layered.find("second")).isPresent();
     }
 }

@@ -1,5 +1,7 @@
 package com.cycads.app.wallora.pipeline.service;
 
+import com.cycads.app.wallora.common.error.BusinessException;
+import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.content.domain.Image;
 import com.cycads.app.wallora.content.query.ImageRepository;
 import com.cycads.app.wallora.ingest.Candidate;
@@ -92,6 +94,9 @@ public class IngestPipeline {
         IngestAdapter adapter = registry.require(sourceKey);
         SourceEntity source = sourceRepository.findByName(sourceKey)
                 .orElseGet(() -> sourceRepository.save(SourceEntity.forAdapter(adapter)));
+        if (!source.isEnabled()) {
+            throw new BusinessException(ErrorCode.INGEST_SOURCE_DISABLED, "图源已停用: " + sourceKey);
+        }
         int effectiveLimit = clampLimit(limit);
         IngestBatch batch = batchRepository.save(IngestBatch.start(
                 source.getId(), trigger, batchParams(query, effectiveLimit)));

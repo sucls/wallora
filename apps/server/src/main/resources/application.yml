@@ -49,27 +49,51 @@ wallora:
     default-ttl-seconds: 900
   ingest:
     # 入库门槛（方案 3.3 第 9–10 条）：改这里即可，不必改代码
-    min-long-side: 1200          # 做 1080p 派生至少要 1200px
-    min-aspect-ratio: 0.85       # h/w 下限；低于此值视为横图，裁成手机竖版损失过大
-    # 站点型适配器（HTML 提取）：每个站点一段配置，新增站点只加配置不写 Java 类
-    # 规则见方案 6.2.1；默认 redistributable=false（入库即 PRIVATE，不对外发布）
-    # 示例（默认注释，接入前先确认该站 robots.txt 与条款）：
-    # sites:
-    #   - name: example-site
-    #     list-url-template: "https://example.com/search?q={query}&page={page}"
-    #     item-selector: "div.card"
-    #     link-selector: "a.thumb"
-    #     image-selector: "img"
-    #     image-attr: "data-src"
-    #     title-selector: "h3.title"
-    #     author-selector: "span.author"
-    #     max-pages: 3
-    #     license: "Example Site License"
-    #     license-url: "https://example.com/license"
-    #     redistributable: false
-    #     attribution-required: true
-    #     delay-ms: 800
+    min-long-side: 1200
+    min-aspect-ratio: 0.85
+    # ── 声明式适配器（YAML）────────────────────────────────────────────────────
+    # 与 sources.config（jsonb，kebab-case 同构）等价，可并存；优先级：库内配置 > YAML > 代码 Bean。
+    # 库内配置经管理接口写入后热刷新，不重启生效；密钥只写 ${ENV_NAME}，解析不到即拒绝保存。
+    # 管理接口：GET /api/admin/sources、POST /api/admin/sources、PUT /api/admin/sources/{id}
+    #
+    # 站点型（HTML 提取）：列表页模板 + CSS 选择器；默认 redistributable=false（入库即 PRIVATE）
     sites: []
+    #  - name: example-site
+    #    list-url-template: "https://example.com/search?q={query}&page={page}"
+    #    item-selector: "div.card"
+    #    link-selector: "a.thumb"
+    #    image-selector: "img"
+    #    image-attr: "data-src"
+    #    title-selector: "h3.title"
+    #    author-selector: "span.author"
+    #    max-pages: 3
+    #    license: "Example Site License"
+    #    license-url: "https://example.com/license"
+    #    redistributable: false
+    #    attribution-required: true
+    #    delay-ms: 800
+    #
+    # 声明式 API 型（JSON 接口）：method / url / params / headers / body / 字段路径，模板变量
+    # {query} {page} {pageSize} {maxResults}；路径写法支持 a.b[0].c；示例（与 ClevelandAdapter 等价）：
+    apis: []
+    #  - name: cleveland-decl
+    #    base-url: "https://openaccess-api.clevelandart.org/api"
+    #    path: "/artworks"
+    #    params: {q: "{query}", cc0: "1", has_image: "1", limit: "{maxResults}"}
+    #    items-path: "data"
+    #    fields:
+    #      external-id: "id"
+    #      image-url: ["images.print.url", "images.web.url", "images.full.url"]
+    #      title: "title"
+    #      author: "creators[0].description"
+    #      source-page: "url"
+    #    license-field: "share_license_status"
+    #    license-allowed: ["CC0"]
+    #    license: "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    #    license-url: "https://creativecommons.org/publicdomain/zero/1.0/"
+    #    redistributable: true
+    #    attribution-required: false
+    #    category-hint: "art"
   quota:
     guest-daily: 3
     user-daily: 10

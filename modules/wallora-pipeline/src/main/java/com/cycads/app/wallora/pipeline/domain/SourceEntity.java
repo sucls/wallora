@@ -14,11 +14,20 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * 图源注册表（sources）。首次跑某适配器时自动登记，之后每次采集刷新 {@code lastSyncAt}。
+ * 图源注册表（sources）。
+ *
+ * <p>两种存在形态：
+ * <ul>
+ *   <li>运行镜像：首次跑某个代码/YAML 适配器时自动登记，{@code config} 为空，{@code enabled} 可作停用开关；</li>
+ *   <li>库内定义：{@code config} 非空，内容与 YAML 同构（{@code site} / {@code api} 配置），
+ *       由 {@code DbAdapterDefinitionProvider} 解析为声明式适配器，运营期可新增 / 修改 / 停用。</li>
+ * </ul>
  */
 @Entity
 @Table(name = "sources")
@@ -60,7 +69,37 @@ public class SourceEntity {
         return s;
     }
 
+    /** 运营新增的库内声明式图源。 */
+    public static SourceEntity declared(String name, String adapterType, String adapterBean,
+                                        boolean enabled, Map<String, Object> config) {
+        SourceEntity s = new SourceEntity();
+        s.name = name;
+        s.adapterType = adapterType;
+        s.adapterBean = adapterBean;
+        s.enabled = enabled;
+        s.config = copyConfig(config);
+        return s;
+    }
+
+    /**
+     * 运营修改：适配器类型、启用状态、配置一起更新。name 是幂等键与外部引用，不可改。
+     */
+    public void reconfigure(String adapterType, String adapterBean, boolean enabled, Map<String, Object> config) {
+        this.adapterType = adapterType;
+        this.adapterBean = adapterBean;
+        this.enabled = enabled;
+        this.config = copyConfig(config);
+    }
+
     public void markSynced(OffsetDateTime at) {
         this.lastSyncAt = at;
+    }
+
+    private static Map<String, Object> copyConfig(Map<String, Object> config) {
+        if (config == null || config.isEmpty()) {
+            return Map.of();
+        }
+        // 保留键顺序并允许嵌套 null：Map.copyOf 不接受 null 值
+        return Collections.unmodifiableMap(new LinkedHashMap<>(config));
     }
 }
