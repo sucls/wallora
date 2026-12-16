@@ -1,0 +1,293 @@
+package com.cycads.app.wallora.account.service;
+
+import com.cycads.app.wallora.account.domain.Role;
+import com.cycads.app.wallora.account.domain.User;
+import com.cycads.app.wallora.account.query.RoleRepository;
+import com.cycads.app.wallora.account.query.UserRepository;
+import com.cycads.app.wallora.common.error.BusinessException;
+import com.cycads.app.wallora.common.error.ErrorCode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 管理端用户与角色服务。
+ *
+ * <p>角色存于 {@code roles} / {@code role_permissions}：内置 {@code admin}（全部权限，不可删除、权限不可改）
+ * 与 {@code user}（C 端，无管理端权限），可创建自定义角色并按权限点授权；用户通过 {@code users.role}
+ * 关联角色编码。关键保护：管理员不能修改自己的角色/状态（可改昵称），系统始终至少保留一个启用的管理员。
+ */
+@Service
+@RequiredArgsConstructor
+public class UserAdminService {
+
+    public static final String ROLE_ADMIN = Role.ROLE_ADMIN;
+    public static final String ROLE_USER = Role.ROLE_USER;
+    public static final String STATUS_ACTIVE = User.STATUS_ACTIVE;
+    public static final String STATUS_DISABLED = User.STATUS_DISABLED;
+
+    private static final int MAX_LIST = 500;
+    private static final int MAX_NICKNAME = 64;
+
+    /** 管理端用户视图（含角色名称，便于自定义角色展示）。 */
+    public record AdminUserView(
+            Long id, String email, String phone, String nickname,
+            String role, String roleName, String status, OffsetDateTime createdAt) {
+    }
+
+    /** 角色定义与成员统计。 */
+    public record RoleView(
+            String code, String name, String description, boolean builtIn,
+            List<String> permissions, long userCount, long activeCount) {
+    }
+
+    /** 角色创建/更新命令（code 仅创建时使用；permissions 为权限点 key 列表）。 */
+    public record RoleCommand(String code, String name, String description, List<String> permissions) {
+    }
+
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+
+    // ── 用户 ──────────────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<AdminUserView> list(String keyword, String role, String status) {
+        String kw = keyword == null || keyword.isBlank() ? null : keyword.trim().toLowerCase(Locale.ROOT);
+        String roleFilter = blankToNull(role);
+        String statusFilter = blankToNull(status);
+        Map<String, String> roleNames = roleNames();
+        return userRepository.findAll(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")))
+                .stream()
+                .filter(u -> roleFilter == null || roleFilter.equals(u.getRole()))
+                .filter(u -> statusFilter == null || statusFilter.equals(u.getStatus()))
+                .filter(u -> kw == null || matches(u, kw))
+                .limit(MAX_LIST)
+                .map(u -> toView(u, roleNames))
+                .toList();
+    }
+
+    /** 修改角色、启用状态与昵称（null 表示保持不变）；拒绝自锁与移除最后一个可用管理员。 */
+    @Transactional
+    public AdminUserView update(Long id, Long actorId, String role, String status, String nickname) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在: " + id));
+        String nextRole = validateRole(role);
+        String nextStatus = validateStatus(status);
+        String nextNickname = validateNickname(nickname);
+        boolean roleChanged = nextRole != null && !nextRole.equals(user.getRole());
+        boolean statusChanged = nextStatus != null && !nextStatus.equals(user.getStatus());
+        boolean nicknameChanged = nextNickname != null && !nextNickname.equals(user.getNickname());
+        if (!roleChanged && !statusChanged && !nicknameChanged) {
+            return toView(user, roleNames());
+        }
+        if (actorId != null && actorId.equals(user.getId()) && (roleChanged || statusChanged)) {
+            throw bad("不能修改当前登录账号自己的角色或状态");
+        }
+        boolean losesActiveAdmin = user.isActive() && User.ROLE_ADMIN.equals(user.getRole())
+                && ((roleChanged && !User.ROLE_ADMIN.equals(nextRole))
+                || (statusChanged && User.STATUS_DISABLED.equals(nextStatus)));
+        if (losesActiveAdmin && userRepository.countByRoleAndStatus(User.ROLE_ADMIN, User.STATUS_ACTIVE) <= 1) {
+            throw bad("系统至少保留一个启用的管理员账号");
+        }
+        if (roleChanged) {
+            user.changeRole(nextRole);
+        }
+        if (statusChanged) {
+            if (User.STATUS_ACTIVE.equals(nextStatus)) {
+                user.enable();
+            } else {
+                user.disable();
+            }
+        }
+        if (nicknameChanged) {
+            try {
+                user.changeNickname(nextNickname);
+            } catch (IllegalArgumentException e) {
+                throw bad(e.getMessage());
+            }
+        }
+        User saved = userRepository.save(user);
+        return toView(saved, roleNames());
+    }
+
+    /** 兼容旧调用（仅改角色/状态）。 */
+    @Transactional
+    public AdminUserView update(Long id, Long actorId, String role, String status) {
+        return update(id, actorId, role, status, null);
+    }
+
+    // ── 角色 ──────────────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<RoleView> roles() {
+        return roleRepository.findAllByOrderBySortAscCodeAsc().stream()
+                .map(this::toRoleView)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PermissionCatalog.Def> permissionCatalog() {
+        return PermissionCatalog.all();
+    }
+
+    @Transactional
+    public RoleView createRole(RoleCommand command) {
+        String code;
+        try {
+            code = Role.normalizeCode(command.code());
+        } catch (IllegalArgumentException e) {
+            throw bad(e.getMessage());
+        }
+        if (roleRepository.existsById(code)) {
+            throw bad("角色编码已存在: " + code);
+        }
+        Set<String> permissions = validatePermissions(command.permissions());
+        Role role;
+        try {
+            role = Role.create(code, command.name(), command.description(), permissions, (int) roleRepository.count());
+        } catch (IllegalArgumentException e) {
+            throw bad(e.getMessage());
+        }
+        Role saved = roleRepository.save(role);
+        return toRoleView(saved);
+    }
+
+    @Transactional
+    public RoleView updateRole(String code, RoleCommand command) {
+        Role role = roleRepository.findById(code)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "角色不存在: " + code));
+        Set<String> permissions = command.permissions() == null
+                ? Set.copyOf(role.getPermissions()) : validatePermissions(command.permissions());
+        if (role.isBuiltIn() && !permissions.equals(Set.copyOf(role.getPermissions()))) {
+            throw bad("内置角色的权限不可修改: " + code);
+        }
+        try {
+            role.updateDetails(command.name() == null ? role.getName() : command.name(), command.description());
+            if (!role.isBuiltIn()) {
+                role.replacePermissions(permissions);
+            }
+        } catch (IllegalArgumentException e) {
+            throw bad(e.getMessage());
+        }
+        Role saved = roleRepository.save(role);
+        return toRoleView(saved);
+    }
+
+    @Transactional
+    public void deleteRole(String code) {
+        Role role = roleRepository.findById(code)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "角色不存在: " + code));
+        if (role.isBuiltIn()) {
+            throw bad("内置角色不可删除: " + code);
+        }
+        long users = userRepository.countByRole(code);
+        if (users > 0) {
+            throw bad("仍有 " + users + " 个账号使用该角色，请先调整这些账号的角色");
+        }
+        roleRepository.delete(role);
+    }
+
+    private RoleView toRoleView(Role role) {
+        long active = userRepository.countByRoleAndStatus(role.getCode(), STATUS_ACTIVE);
+        long disabled = userRepository.countByRoleAndStatus(role.getCode(), STATUS_DISABLED);
+        return new RoleView(role.getCode(), role.getName(), role.getDescription(), role.isBuiltIn(),
+                RolePermissionService.ordered(role.getPermissions()), active + disabled, active);
+    }
+
+    private Set<String> validatePermissions(List<String> permissions) {
+        Set<String> result = new LinkedHashSet<>();
+        if (permissions == null) {
+            return result;
+        }
+        for (String permission : permissions) {
+            String key = permission == null ? "" : permission.trim();
+            if (!PermissionCatalog.isValid(key)) {
+                throw bad("未知权限点: " + permission);
+            }
+            result.add(key);
+        }
+        return result;
+    }
+
+    private Map<String, String> roleNames() {
+        Map<String, String> names = new LinkedHashMap<>();
+        for (Role role : roleRepository.findAllByOrderBySortAscCodeAsc()) {
+            names.put(role.getCode(), role.getName());
+        }
+        return names;
+    }
+
+    private static boolean matches(User user, String keyword) {
+        return contains(user.getEmail(), keyword)
+                || contains(user.getPhone(), keyword)
+                || contains(user.getNickname(), keyword);
+    }
+
+    private static boolean contains(String value, String keyword) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(keyword);
+    }
+
+    private String validateRole(String role) {
+        String value = blankToNull(role);
+        if (value == null) {
+            return null;
+        }
+        String code = value.toLowerCase(Locale.ROOT);
+        if (!roleRepository.existsById(code)) {
+            throw bad("角色不存在: " + role);
+        }
+        return code;
+    }
+
+    private static String validateStatus(String status) {
+        String value = blankToNull(status);
+        if (value == null) {
+            return null;
+        }
+        if (!STATUS_ACTIVE.equals(value) && !STATUS_DISABLED.equals(value)) {
+            throw bad("状态仅支持 active / disabled: " + status);
+        }
+        return value;
+    }
+
+    private static String validateNickname(String nickname) {
+        if (nickname == null) {
+            return null;
+        }
+        String value = nickname.trim();
+        if (value.isEmpty()) {
+            throw bad("昵称不可为空");
+        }
+        if (value.length() > MAX_NICKNAME) {
+            throw bad("昵称不能超过 " + MAX_NICKNAME + " 个字符");
+        }
+        return value;
+    }
+
+    private static AdminUserView toView(User user, Map<String, String> roleNames) {
+        String roleName = roleNames.getOrDefault(user.getRole(), user.getRole());
+        return new AdminUserView(user.getId(), user.getEmail(), user.getPhone(), user.getNickname(),
+                user.getRole(), roleName, user.getStatus(), user.getCreatedAt());
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static BusinessException bad(String message) {
+        return new BusinessException(ErrorCode.BAD_REQUEST, message);
+    }
+}

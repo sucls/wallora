@@ -2,15 +2,18 @@ package com.cycads.app.wallora.pipeline.service;
 
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
+import com.cycads.app.wallora.content.domain.Category;
 import com.cycads.app.wallora.content.domain.Image;
 import com.cycads.app.wallora.content.query.ImageRepository;
-import com.cycads.app.wallora.ingest.Candidate;
-import com.cycads.app.wallora.ingest.DiscoverRequest;
-import com.cycads.app.wallora.ingest.FetchedAsset;
-import com.cycads.app.wallora.ingest.IngestAdapter;
-import com.cycads.app.wallora.ingest.IngestAdapterRegistry;
-import com.cycads.app.wallora.ingest.IngestStage;
-import com.cycads.app.wallora.ingest.NormalizedItem;
+import com.cycads.app.wallora.content.service.CategoryService;
+import com.cycads.app.wallora.content.service.TagService;
+import com.cycads.app.wallora.ingest.model.Candidate;
+import com.cycads.app.wallora.ingest.model.DiscoverRequest;
+import com.cycads.app.wallora.ingest.model.FetchedAsset;
+import com.cycads.app.wallora.ingest.spi.IngestAdapter;
+import com.cycads.app.wallora.ingest.spi.IngestAdapterRegistry;
+import com.cycads.app.wallora.ingest.spi.IngestStage;
+import com.cycads.app.wallora.ingest.model.NormalizedItem;
 import com.cycads.app.wallora.pipeline.domain.IngestBatch;
 import com.cycads.app.wallora.pipeline.domain.IngestItem;
 import com.cycads.app.wallora.pipeline.domain.SourceEntity;
@@ -26,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -36,7 +40,10 @@ import java.util.Optional;
  * <p>职责边界：适配器只负责前三段；校验、存储、幂等与落库对所有来源一致；
  * 字段映射交给 {@link ImageDraftMapper}，对象 key 规则交给 {@link IngestObjectKeys}。
  *
- * <p>归类（category）与派生图（derive）暂不在此实现：前者由归档规则统一决定，后者属于 worker 管线。
+ * <p>归类（category）优先用触发方传入的目标分类；未指定时按适配器的 {@code categoryHint}
+ * 解析已存在的启用分类（slug），仍未命中则留空。
+ * 适配器声明 {@code autoPublish=true} 且权利位可分发时（如本地目录源）入库即上架，
+ * 其余来源保持待审/私有。派生图（derive）与 CLIP 自动打标属于 worker 管线，暂不在此实现。
  *
  * <p>幂等与重试：
  * <ul>
@@ -75,6 +82,8 @@ public class IngestPipeline {
     private final StorageService storageService;
     private final IngestProperties properties;
     private final ImageDraftMapper draftMapper;
+    private final TagService tagService;
+    private final CategoryService categoryService;
 
     @Transactional
     public BatchSummary run(String sourceKey, String query, int limit) {
@@ -91,6 +100,16 @@ public class IngestPipeline {
      */
     @Transactional
     public BatchSummary run(String sourceKey, String query, int limit, String trigger) {
+        return run(sourceKey, query, limit, trigger, null);
+    }
+
+    /**
+     * 跑一次采集批次，并把新入库图片归到指定分类（按分类采集时使用）。
+     *
+     * @param categoryId 目标分类 id；为空时不归类
+     */
+    @Transactional
+    public BatchSummary run(String sourceKey, String query, int limit, String trigger, Long categoryId) {
         IngestAdapter adapter = registry.require(sourceKey);
         SourceEntity source = sourceRepository.findByName(sourceKey)
                 .orElseGet(() -> sourceRepository.save(SourceEntity.forAdapter(adapter)));
@@ -99,35 +118,47 @@ public class IngestPipeline {
         }
         int effectiveLimit = clampLimit(limit);
         IngestBatch batch = batchRepository.save(IngestBatch.start(
-                source.getId(), trigger, batchParams(query, effectiveLimit)));
+                source.getId(), trigger, batchParams(query, effectiveLimit, categoryId)));
 
         List<Candidate> candidates = adapter.discover(new DiscoverRequest(query, effectiveLimit, null));
-        batch.recordDiscovered(candidates.size());
 
+        // limit 约束的是「本次真正尝试处理的新条目」：已成功的重复条目只计入 skipped，
+        // 不占配额，这样目录扫描等全量枚举型图源重复跑批次时能持续推进到新文件。
+        int examined = 0;
+        int attempted = 0;
         int stored = 0;
         int skipped = 0;
         int failed = 0;
         for (Candidate candidate : candidates) {
-            Outcome outcome = process(adapter, source, batch, candidate);
+            if (attempted >= effectiveLimit) {
+                break;
+            }
+            examined++;
+            Outcome outcome = process(adapter, source, batch, candidate, categoryId);
+            if (outcome == Outcome.SKIPPED) {
+                skipped++;
+                continue;
+            }
+            attempted++;
             if (outcome == Outcome.STORED) {
                 stored++;
-            } else if (outcome == Outcome.SKIPPED) {
-                skipped++;
             } else {
                 failed++;
             }
         }
 
+        batch.recordDiscovered(examined);
         batch.finish(stored, 0, skipped, failed);
         batchRepository.save(batch);
         source.markSynced(OffsetDateTime.now());
         sourceRepository.save(source);
 
         long batchId = batch.getId() == null ? 0L : batch.getId();
-        return new BatchSummary(batchId, sourceKey, candidates.size(), stored, skipped, failed);
+        return new BatchSummary(batchId, sourceKey, examined, stored, skipped, failed);
     }
 
-    private Outcome process(IngestAdapter adapter, SourceEntity source, IngestBatch batch, Candidate candidate) {
+    private Outcome process(IngestAdapter adapter, SourceEntity source, IngestBatch batch,
+                            Candidate candidate, Long categoryId) {
         Optional<IngestItem> existing =
                 itemRepository.findBySourceIdAndExternalId(source.getId(), candidate.externalId());
         if (alreadyIngested(adapter, candidate, existing)) {
@@ -135,7 +166,7 @@ public class IngestPipeline {
         }
         IngestItem item = startOrRetry(existing, batch, source, candidate);
         try {
-            return ingest(adapter, candidate, item);
+            return ingest(adapter, candidate, item, categoryId);
         } catch (RuntimeException e) {
             failItem(item, e);
             return Outcome.FAILED;
@@ -169,7 +200,7 @@ public class IngestPipeline {
         return itemRepository.save(item);
     }
 
-    private Outcome ingest(IngestAdapter adapter, Candidate candidate, IngestItem item) {
+    private Outcome ingest(IngestAdapter adapter, Candidate candidate, IngestItem item, Long categoryId) {
         FetchedAsset asset = adapter.acquire(candidate);
         advance(item, IngestStage.FETCHED);
 
@@ -182,17 +213,22 @@ public class IngestPipeline {
             itemRepository.save(item);
             return Outcome.FAILED;
         }
-        return storeAndPersist(adapter, candidate, item, normalized, asset);
+        return storeAndPersist(adapter, candidate, item, normalized, asset, categoryId);
     }
 
     private Outcome storeAndPersist(IngestAdapter adapter, Candidate candidate, IngestItem item,
-                                    NormalizedItem normalized, FetchedAsset asset) {
+                                    NormalizedItem normalized, FetchedAsset asset, Long categoryId) {
         String rawKey = storeRaw(adapter.sourceKey(), candidate.externalId(), asset.rawMeta());
         String key = IngestObjectKeys.original(adapter.sourceKey(), candidate.externalId(), asset.contentType());
         storageService.put(key, asset.bytes(), asset.contentType());
 
-        Image image = Image.create(draftMapper.toDraft(normalized, key, OffsetDateTime.now()));
-        imageRepository.save(image);
+        Long effectiveCategoryId = categoryId != null ? categoryId : resolveCategoryHint(normalized.categoryHint());
+        Image image = Image.create(draftMapper.toDraft(normalized, key, OffsetDateTime.now(), effectiveCategoryId));
+        if (adapter.autoPublish() && image.isDistributable()) {
+            image.publish(null);
+        }
+        Image saved = imageRepository.save(image);
+        tagService.attachAuto(saved.getId(), normalized.tags());
 
         item.succeed(IngestStage.STORED, rawKey, draftMapper.snapshot(normalized));
         itemRepository.save(item);
@@ -202,6 +238,17 @@ public class IngestPipeline {
     private void advance(IngestItem item, IngestStage stage) {
         item.advance(stage);
         itemRepository.save(item);
+    }
+
+    /** 适配器给出的分类 slug 线索：仅当分类存在且启用时采用，未命中保持未归类。 */
+    private Long resolveCategoryHint(String hint) {
+        if (hint == null || hint.isBlank()) {
+            return null;
+        }
+        return categoryService.findBySlug(hint.trim().toLowerCase(Locale.ROOT))
+                .filter(category -> "active".equals(category.getStatus()))
+                .map(Category::getId)
+                .orElse(null);
     }
 
     /** 入库门槛校验；返回 null 表示通过，否则为拒绝原因。 */
@@ -246,7 +293,13 @@ public class IngestPipeline {
         return Math.max(1, Math.min(limit, MAX_LIMIT));
     }
 
-    private static Map<String, Object> batchParams(String query, int limit) {
-        return Map.of("query", query == null ? "" : query, "limit", limit);
+    private static Map<String, Object> batchParams(String query, int limit, Long categoryId) {
+        Map<String, Object> params = new java.util.LinkedHashMap<>();
+        params.put("query", query == null ? "" : query);
+        params.put("limit", limit);
+        if (categoryId != null) {
+            params.put("categoryId", categoryId);
+        }
+        return params;
     }
 }

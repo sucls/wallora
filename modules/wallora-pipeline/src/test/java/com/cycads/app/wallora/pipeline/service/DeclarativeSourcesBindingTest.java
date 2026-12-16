@@ -1,7 +1,7 @@
 package com.cycads.app.wallora.pipeline.service;
 
-import com.cycads.app.wallora.ingest.DeclarativeSources;
-import com.cycads.app.wallora.ingest.api.ApiProfile;
+import com.cycads.app.wallora.ingest.config.DeclarativeSources;
+import com.cycads.app.wallora.ingest.adapter.api.ApiProfile;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

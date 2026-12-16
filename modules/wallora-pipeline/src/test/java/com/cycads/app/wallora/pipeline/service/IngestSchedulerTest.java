@@ -1,13 +1,13 @@
 package com.cycads.app.wallora.pipeline.service;
 
-import com.cycads.app.wallora.ingest.AdapterType;
-import com.cycads.app.wallora.ingest.Candidate;
-import com.cycads.app.wallora.ingest.DiscoverRequest;
-import com.cycads.app.wallora.ingest.FetchedAsset;
-import com.cycads.app.wallora.ingest.IngestAdapter;
-import com.cycads.app.wallora.ingest.IngestAdapterRegistry;
-import com.cycads.app.wallora.ingest.NormalizedItem;
-import com.cycads.app.wallora.ingest.SyncPolicy;
+import com.cycads.app.wallora.ingest.spi.AdapterType;
+import com.cycads.app.wallora.ingest.model.Candidate;
+import com.cycads.app.wallora.ingest.model.DiscoverRequest;
+import com.cycads.app.wallora.ingest.model.FetchedAsset;
+import com.cycads.app.wallora.ingest.spi.IngestAdapter;
+import com.cycads.app.wallora.ingest.spi.IngestAdapterRegistry;
+import com.cycads.app.wallora.ingest.model.NormalizedItem;
+import com.cycads.app.wallora.ingest.model.SyncPolicy;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

@@ -33,21 +33,24 @@ class AuthServiceTest {
     private UserRepository userRepository;
     private DeviceRepository deviceRepository;
     private TokenService tokenService;
+    private RolePermissionService rolePermissionService;
     private AuthService authService;
-    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final PasswordService passwordService = new PasswordService();
+    private final BCryptPasswordEncoder legacyBcrypt = new BCryptPasswordEncoder();
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
         deviceRepository = mock(DeviceRepository.class);
         tokenService = new TokenService(PROPS);
-        authService = new AuthService(userRepository, deviceRepository, tokenService, PROPS);
+        rolePermissionService = mock(RolePermissionService.class);
+        authService = new AuthService(userRepository, deviceRepository, tokenService, PROPS, passwordService, rolePermissionService);
     }
 
     private User activeUser(Long id, String role, String rawPassword) {
         User user = "admin".equals(role)
-                ? User.admin("ada@example.test", encoder.encode(rawPassword), "Ada")
-                : User.register("ada@example.test", null, encoder.encode(rawPassword), "Ada");
+                ? User.admin("ada@example.test", passwordService.encode(rawPassword), "Ada")
+                : User.register("ada@example.test", null, passwordService.encode(rawPassword), "Ada");
         ReflectionTestUtils.setField(user, "id", id);
         return user;
     }
@@ -101,7 +104,7 @@ class AuthServiceTest {
                         && "new".equals(user.getNickname())
                         && user.getPasswordHash() != null
                         && !user.getPasswordHash().contains("secret-123")
-                        && user.getPasswordHash().startsWith("$2")));
+                        && user.getPasswordHash().startsWith("$argon2id$")));
     }
 
     @Test
@@ -131,6 +134,21 @@ class AuthServiceTest {
         assertThat(byEmail.userId()).isEqualTo(9L);
         assertThat(byPhone.userId()).isEqualTo(9L);
         assertThat(byEmail.refreshToken()).isNotBlank();
+    }
+
+    @Test
+    void legacyBcryptPasswordStillLogsInAndIsUpgradedToArgon2id() {
+        User legacy = User.register("legacy@example.test", null, legacyBcrypt.encode("secret-123"), "Legacy");
+        ReflectionTestUtils.setField(legacy, "id", 12L);
+        when(userRepository.findByEmail("legacy@example.test")).thenReturn(Optional.of(legacy));
+        assertThat(legacy.getPasswordHash()).startsWith("$2");
+
+        AuthService.AuthTokens tokens = authService.login("legacy@example.test", "secret-123");
+
+        assertThat(tokens.userId()).isEqualTo(12L);
+        assertThat(legacy.getPasswordHash()).startsWith("$argon2id$");
+        assertThat(passwordService.matches("secret-123", legacy.getPasswordHash())).isTrue();
+        verify(userRepository).save(legacy);
     }
 
     @Test

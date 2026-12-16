@@ -1,17 +1,21 @@
 package com.cycads.app.wallora.pipeline.service;
 
-import com.cycads.app.wallora.ingest.AdapterConfigParser;
-import com.cycads.app.wallora.ingest.AdapterType;
-import com.cycads.app.wallora.ingest.IngestAdapter;
-import com.cycads.app.wallora.ingest.api.ApiAdapterFactory;
-import com.cycads.app.wallora.ingest.site.SiteAdapterFactory;
+import com.cycads.app.wallora.ingest.config.AdapterConfigParser;
+import com.cycads.app.wallora.ingest.spi.AdapterType;
+import com.cycads.app.wallora.ingest.spi.IngestAdapter;
+import com.cycads.app.wallora.ingest.adapter.api.ApiAdapterFactory;
+import com.cycads.app.wallora.ingest.adapter.directory.DirectoryAdapterFactory;
+import com.cycads.app.wallora.ingest.adapter.site.SiteAdapterFactory;
 import com.cycads.app.wallora.pipeline.domain.SourceEntity;
 import com.cycads.app.wallora.pipeline.query.SourceRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -50,7 +54,7 @@ class DbAdapterDefinitionProviderTest {
     void setUp() {
         sourceRepository = mock(SourceRepository.class);
         provider = new DbAdapterDefinitionProvider(sourceRepository, new AdapterConfigParser(),
-                new SiteAdapterFactory(), new ApiAdapterFactory());
+                new SiteAdapterFactory(), new ApiAdapterFactory(), new DirectoryAdapterFactory());
     }
 
     @SuppressWarnings("unchecked")
@@ -83,6 +87,25 @@ class DbAdapterDefinitionProviderTest {
         assertThat(provider.adapters()).singleElement().satisfies(adapter -> {
             assertThat(adapter.sourceKey()).isEqualTo("db-site");
             assertThat(adapter.adapterType()).isEqualTo(AdapterType.SITE);
+        });
+    }
+
+    @Test
+    void readsDirectoryDefinitionFromSourcesConfig(@TempDir Path dir) {
+        Map<String, Object> config = new HashMap<>();
+        config.put("name", "local-dir");
+        config.put("path", dir.toString());
+        config.put("sync", Map.of("enabled", true, "limit", 5));
+        when(sourceRepository.findByEnabledTrue()).thenReturn(List.of(
+                SourceEntity.declared("local-dir", "directory", "x", true, config)));
+
+        List<IngestAdapter> adapters = provider.adapters();
+
+        assertThat(adapters).singleElement().satisfies(adapter -> {
+            assertThat(adapter.sourceKey()).isEqualTo("local-dir");
+            assertThat(adapter.adapterType()).isEqualTo(AdapterType.DIRECTORY);
+            assertThat(adapter.syncPolicy()).isPresent();
+            assertThat(adapter.autoPublish()).isTrue();
         });
     }
 

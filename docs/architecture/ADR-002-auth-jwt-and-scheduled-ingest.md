@@ -35,3 +35,10 @@
 - 完整 Spring Security：对当前两个角色和少量路径过重，且会引入过滤器链与序列化适配成本。
 - 服务端 Session（Redis）：可即时撤销，但多一套会话存储与清理逻辑；首版单机、撤销容忍窗口可接受。
 - Quartz / Spring Batch：适合复杂作业编排；当前只是「每 30 分钟把声明 sync 的图源各跑一批」，`@Scheduled` 足够。
+
+## 修订（v1.4.20）
+
+「未采纳完整 Spring Security」的结论已不再适用：应安全评审意见，已接入 **Spring Security 无状态过滤链**，
+JWT 改由 **Nimbus JOSE+JWT** 签发校验，密码哈希升级为 **Argon2id**（BouncyCastle 实现，BCrypt 仅作遗留兼容）。
+令牌无状态、无即时撤销、调度采用 `@Scheduled` 等其余取舍保持不变，详见 `ADR-005-standard-security-stack.md`。
+

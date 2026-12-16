@@ -37,3 +37,6 @@ Thumbs.db
 # Python 缓存
 __pycache__/
 *.pyc
+
+# TypeScript 增量构建缓存
+*.tsbuildinfo

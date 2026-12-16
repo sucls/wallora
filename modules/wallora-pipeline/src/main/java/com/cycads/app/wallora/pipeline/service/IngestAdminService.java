@@ -2,16 +2,23 @@ package com.cycads.app.wallora.pipeline.service;
 
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
+import com.cycads.app.wallora.content.domain.Category;
+import com.cycads.app.wallora.content.domain.Image;
+import com.cycads.app.wallora.content.query.CategoryRepository;
+import com.cycads.app.wallora.content.query.ImageRepository;
 import com.cycads.app.wallora.pipeline.domain.IngestBatch;
 import com.cycads.app.wallora.pipeline.domain.IngestItem;
 import com.cycads.app.wallora.pipeline.query.IngestBatchRepository;
 import com.cycads.app.wallora.pipeline.query.IngestItemRepository;
+import com.cycads.app.wallora.pipeline.query.SourceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -55,26 +62,48 @@ public class IngestAdminService {
             int attempts,
             String lastError,
             String rawKey,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            String title,
+            Long imageId,
+            String imageKey
     ) {
-        static ItemView of(IngestItem i) {
+        static ItemView of(IngestItem i, String title, Long imageId, String imageKey) {
             return new ItemView(i.getId(), i.getBatchId(), i.getExternalId(),
                     i.getStage() == null ? null : i.getStage().name(), i.getStatus(),
-                    i.getAttempts(), i.getLastError(), i.getRawKey(), i.getUpdatedAt());
+                    i.getAttempts(), i.getLastError(), i.getRawKey(), i.getUpdatedAt(),
+                    title, imageId, imageKey);
         }
     }
 
     private final IngestPipeline pipeline;
     private final IngestBatchRepository batchRepository;
     private final IngestItemRepository itemRepository;
+    private final CategoryRepository categoryRepository;
+    private final ImageRepository imageRepository;
+    private final SourceRepository sourceRepository;
 
     /** 手工触发一次采集（同步执行）。 */
     public IngestPipeline.BatchSummary trigger(String source, String query, int limit) {
+        return trigger(source, query, limit, null);
+    }
+
+    /**
+     * 按分类触发采集：传入 {@code categorySlug} 时，若请求没给 query，则用分类配置的
+     * {@code searchKeyword}（为空回退 slug）填入适配器模板；新入库图片归入该分类。
+     */
+    public IngestPipeline.BatchSummary trigger(String source, String query, int limit, String categorySlug) {
         if (source == null || source.isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "source 不可为空");
         }
+        Category category = resolveCategory(categorySlug);
+        String effectiveQuery = query == null ? "" : query.trim();
+        if (effectiveQuery.isEmpty() && category != null) {
+            String kw = category.getSearchKeyword();
+            effectiveQuery = (kw == null || kw.isBlank()) ? category.getSlug() : kw.trim();
+        }
         try {
-            return pipeline.run(source.trim(), query == null ? "" : query, limit, "manual");
+            return pipeline.run(source.trim(), effectiveQuery, limit, "manual",
+                    category == null ? null : category.getId());
         } catch (BusinessException e) {
             throw e;
         } catch (IllegalArgumentException e) {
@@ -85,6 +114,16 @@ public class IngestAdminService {
         }
     }
 
+    private Category resolveCategory(String categorySlug) {
+        if (categorySlug == null || categorySlug.isBlank()) {
+            return null;
+        }
+        String slug = categorySlug.trim();
+        return categoryRepository.findBySlug(slug)
+                .filter(c -> "active".equals(c.getStatus()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.BAD_REQUEST, "分类不存在: " + slug));
+    }
+
     @Transactional(readOnly = true)
     public List<BatchView> recentBatches() {
         return batchRepository.findTop50ByOrderByIdDesc().stream().map(BatchView::of).toList();
@@ -92,6 +131,29 @@ public class IngestAdminService {
 
     @Transactional(readOnly = true)
     public List<ItemView> batchItems(Long batchId) {
-        return itemRepository.findByBatchIdOrderByIdAsc(batchId).stream().map(ItemView::of).toList();
+        List<IngestItem> items = itemRepository.findByBatchIdOrderByIdAsc(batchId);
+        Map<Long, String> sourceNames = new HashMap<>();
+        List<ItemView> views = new ArrayList<>(items.size());
+        for (IngestItem item : items) {
+            String sourceName = sourceNames.computeIfAbsent(item.getSourceId(), sourceId ->
+                    sourceRepository.findById(sourceId).map(s -> s.getName()).orElse(null));
+            Image image = sourceName == null ? null
+                    : imageRepository.findBySourceAndExternalId(sourceName, item.getExternalId()).orElse(null);
+            String title = image != null ? image.getTitle() : normalizedTitle(item.getNormalized(), item.getExternalId());
+            views.add(ItemView.of(item, title,
+                    image == null ? null : image.getId(),
+                    image == null ? null : image.getOriginalKey()));
+        }
+        return views;
+    }
+
+    private static String normalizedTitle(Map<String, Object> normalized, String fallback) {
+        if (normalized != null) {
+            Object raw = normalized.get("title");
+            if (raw instanceof String text && !text.isBlank()) {
+                return text.trim();
+            }
+        }
+        return fallback;
     }
 }

@@ -29,3 +29,10 @@
 - 把数据库来源实现放进 `ingest` 模块：会让 `ingest` 依赖 JPA/`sources` 表，破坏模块边界，故用端口倒置。
 - 库内配置只增不改 / 只作为 YAML 的镜像：无法满足「不重启调参」，且同名冲突规则更复杂。
 - 用脚本引擎（JS/Groovy）表达解析逻辑：灵活但引入执行安全与调试成本，超出当前需要。
+
+## 追加：声明式本地目录源（v1.4.25）
+
+- 新增第三类声明式适配器 `directory`（`DirectoryProfile` + `DirectoryAdapter` + `DirectoryAdapterFactory`），配置存于 `sources.config`，管理端新增/修改即时生效：`path` 目录扫描、`recursive`/`extensions` 过滤、一级子目录映射分类 slug、可选根目录 `manifest.json` 覆盖 title/category/tags/author、`tags` 配置追加、`auto-publish` 与权利位控制公开状态。
+- 幂等键 `(source, external_id=相对路径)`；单次发现返回目录内全部匹配文件（`max-scan` 上限），管道 `limit` 改为约束“本次实际处理的新条目”，已成功条目跳过不占配额，因此重复扫描或 `sync` 定时轮询可持续推进新文件而不重复入库。
+- `IngestPipeline` 增分类线索解析（`categoryHint` → 启用分类 slug）与 `IngestAdapter.autoPublish()`；仅目录源可声明自动上架，API/站点仍保持待审或私有。
+- `SourceAdminService` 与 `DbAdapterDefinitionProvider` 增加 directory 分支；保存前校验路径存在、manifest 可解析；OpenAPI 的 `adapterType` 枚举与管理端模板同步加入 `directory`。

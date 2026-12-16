@@ -2,31 +2,30 @@ package com.cycads.app.wallora.account.service;
 
 import com.cycads.app.wallora.account.security.AuthPrincipal;
 import com.cycads.app.wallora.account.security.InvalidTokenException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.text.ParseException;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Base64;
+import java.util.Date;
 
 /**
- * JWT 签发与校验（HS256，无状态，不依赖外部 JWT 库）。
+ * JWT 签发与校验（HS256，Nimbus JOSE+JWT）。
  *
- * <p>令牌只含必要声明：{@code iss / sub / role / typ / iat / exp}。
- * {@code sub} 约定：{@code u:<userId>} 表示账号（含管理员），{@code g:<deviceFp>} 表示游客；
- * {@code typ} 区分 access（业务请求）与 refresh（仅用于换新令牌，不能直接访问业务接口）。
- *
- * <p>无状态意味着**签发后无法单条撤销**：access 短有效（默认 2h）、refresh 长有效（默认 30d）；
- * 注销账号/停用后 refresh 会因账号不可用而失败，已签发的 access 最迟在 TTL 后失效。
- * 这是首版单机部署的明确取舍，若后续需要即时踢下线，再引入 Redis 令牌版本号。
+ * <p>仅保留 {@code iss / sub / role / typ / iat / exp}：{@code sub} 以 {@code u:} 表示账号、
+ * {@code g:} 表示游客；{@code typ} 区分 access / refresh。无状态令牌不可单条撤销，有效期由配置控制。
  */
 @Service
 public class TokenService {
@@ -34,10 +33,9 @@ public class TokenService {
     public static final String TYPE_ACCESS = "access";
     public static final String TYPE_REFRESH = "refresh";
 
-    private static final String HEADER_JSON = "{\"alg\":\"HS256\",\"typ\":\"JWT\"}";
-    private static final String ALG = "HmacSHA256";
-    private static final Base64.Encoder B64_ENCODER = Base64.getUrlEncoder().withoutPadding();
-    private static final Base64.Decoder B64_DECODER = Base64.getUrlDecoder();
+    private static final int MIN_HS256_KEY_BYTES = 32;
+    private static final String CLAIM_ROLE = "role";
+    private static final String CLAIM_TYPE = "typ";
 
     /** 校验通过后的令牌声明。 */
     public record TokenClaims(
@@ -55,7 +53,8 @@ public class TokenService {
 
     private final AuthProperties properties;
     private final Clock clock;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final MACSigner signer;
+    private final MACVerifier verifier;
 
     @Autowired
     public TokenService(AuthProperties properties) {
@@ -66,12 +65,19 @@ public class TokenService {
     TokenService(AuthProperties properties, Clock clock) {
         this.properties = properties;
         this.clock = clock;
+        byte[] key = signingKey(properties.secret());
+        try {
+            this.signer = new MACSigner(key);
+            this.verifier = new MACVerifier(key);
+        } catch (JOSEException e) {
+            throw new IllegalStateException("JWT 签名密钥初始化失败", e);
+        }
     }
 
     public String issueAccessToken(AuthPrincipal principal) {
-        long ttl = principal.isGuest() ? properties.guestTtlSeconds() : properties.accessTtlSeconds();
         String subject = principal.userId() != null
                 ? "u:" + principal.userId() : "g:" + principal.deviceFp();
+        long ttl = principal.isGuest() ? properties.guestTtlSeconds() : properties.accessTtlSeconds();
         return sign(subject, principal.role(), TYPE_ACCESS, ttl);
     }
 
@@ -80,50 +86,74 @@ public class TokenService {
     }
 
     /**
-     * 解析并校验令牌。
+     * 解析并校验令牌（算法、签名、签发方、类型、有效期、sub）。
      *
      * @param expectedType {@link #TYPE_ACCESS} 或 {@link #TYPE_REFRESH}
      * @throws InvalidTokenException 格式错误、签名不符、类型不符、签发方不符或已过期
      */
     public TokenClaims parse(String token, String expectedType) {
-        if (token == null || token.isBlank()) {
-            throw new InvalidTokenException("令牌为空");
-        }
-        String[] parts = token.trim().split("\\.");
-        if (parts.length != 3) {
-            throw new InvalidTokenException("令牌格式错误");
-        }
-        byte[] signature = decode(parts[2]);
-        byte[] expected = hmac(parts[0] + "." + parts[1]);
-        if (!MessageDigest.isEqual(signature, expected)) {
-            throw new InvalidTokenException("令牌签名不匹配");
-        }
-        JsonNode header = readJson(decode(parts[0]), "令牌头");
-        if (!"HS256".equals(text(header, "alg"))) {
-            throw new InvalidTokenException("不支持的签名算法");
-        }
-        JsonNode payload = readJson(decode(parts[1]), "令牌载荷");
-        if (!properties.issuer().equals(text(payload, "iss"))) {
-            throw new InvalidTokenException("令牌签发方不匹配");
-        }
-        String type = text(payload, "typ");
-        if (!expectedType.equals(type)) {
-            throw new InvalidTokenException("令牌类型不匹配: 期望 " + expectedType);
-        }
-        long expiresAt = payload.path("exp").asLong(0L);
-        Instant expiry = Instant.ofEpochSecond(expiresAt);
-        if (!expiry.isAfter(clock.instant())) {
-            throw new InvalidTokenException("令牌已过期");
-        }
-        String subject = text(payload, "sub");
-        String role = text(payload, "role");
+        SignedJWT jwt = parseSignedJwt(token);
+        verifySignature(jwt);
+        JWTClaimsSet payload = readClaims(jwt);
+        Instant expiresAt = requireValidClaims(payload, expectedType);
+        String subject = payload.getSubject();
+        String role = textClaim(payload, CLAIM_ROLE);
         if (subject == null || role == null) {
             throw new InvalidTokenException("令牌缺少 sub 或 role");
         }
-        return claims(subject, role, type, expiry);
+        return claims(subject, role, textClaim(payload, CLAIM_TYPE), expiresAt);
     }
 
-    private TokenClaims claims(String subject, String role, String type, Instant expiresAt) {
+    private static SignedJWT parseSignedJwt(String token) {
+        if (token == null || token.isBlank()) {
+            throw new InvalidTokenException("令牌为空");
+        }
+        try {
+            return SignedJWT.parse(token.trim());
+        } catch (ParseException e) {
+            throw new InvalidTokenException("令牌格式错误");
+        }
+    }
+
+    private void verifySignature(SignedJWT jwt) {
+        if (!JWSAlgorithm.HS256.equals(jwt.getHeader().getAlgorithm())) {
+            throw new InvalidTokenException("不支持的签名算法");
+        }
+        try {
+            if (!jwt.verify(verifier)) {
+                throw new InvalidTokenException("令牌签名不匹配");
+            }
+        } catch (JOSEException e) {
+            throw new InvalidTokenException("令牌签名校验失败");
+        }
+    }
+
+    private static JWTClaimsSet readClaims(SignedJWT jwt) {
+        try {
+            return jwt.getJWTClaimsSet();
+        } catch (ParseException e) {
+            throw new InvalidTokenException("令牌载荷不是合法 JSON");
+        }
+    }
+
+    private Instant requireValidClaims(JWTClaimsSet payload, String expectedType) {
+        if (!properties.issuer().equals(payload.getIssuer())) {
+            throw new InvalidTokenException("令牌签发方不匹配");
+        }
+        if (!expectedType.equals(textClaim(payload, CLAIM_TYPE))) {
+            throw new InvalidTokenException("令牌类型不匹配: 期望 " + expectedType);
+        }
+        Date expiration = payload.getExpirationTime();
+        if (expiration == null) {
+            throw new InvalidTokenException("令牌缺少 exp");
+        }
+        if (!expiration.toInstant().isAfter(clock.instant())) {
+            throw new InvalidTokenException("令牌已过期");
+        }
+        return expiration.toInstant();
+    }
+
+    private static TokenClaims claims(String subject, String role, String type, Instant expiresAt) {
         if (subject.startsWith("u:")) {
             try {
                 return new TokenClaims(subject, Long.parseLong(subject.substring(2)), null, role, type, expiresAt);
@@ -139,62 +169,42 @@ public class TokenService {
 
     private String sign(String subject, String role, String type, long ttlSeconds) {
         Instant now = clock.instant();
-        Instant expiresAt = now.plusSeconds(ttlSeconds);
-        ObjectNode payload = mapper.createObjectNode();
-        payload.put("iss", properties.issuer());
-        payload.put("sub", subject);
-        payload.put("role", role);
-        payload.put("typ", type);
-        payload.put("iat", now.getEpochSecond());
-        payload.put("exp", expiresAt.getEpochSecond());
-        String signingInput = encode(HEADER_JSON.getBytes(StandardCharsets.UTF_8))
-                + "." + encode(writeJson(payload));
-        return signingInput + "." + encode(hmac(signingInput));
-    }
-
-    private byte[] hmac(String signingInput) {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .issuer(properties.issuer())
+                .subject(subject)
+                .claim(CLAIM_ROLE, role)
+                .claim(CLAIM_TYPE, type)
+                .issueTime(Date.from(now))
+                .expirationTime(Date.from(now.plusSeconds(ttlSeconds)))
+                .build();
+        SignedJWT jwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.HS256).type(JOSEObjectType.JWT).build(), claims);
         try {
-            Mac mac = Mac.getInstance(ALG);
-            mac.init(new SecretKeySpec(properties.secret().getBytes(StandardCharsets.UTF_8), ALG));
-            return mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("HMAC 初始化失败", e);
+            jwt.sign(signer);
+        } catch (JOSEException e) {
+            throw new IllegalStateException("令牌签名失败", e);
         }
+        return jwt.serialize();
     }
 
-    private byte[] writeJson(ObjectNode payload) {
+    private static String textClaim(JWTClaimsSet claims, String name) {
         try {
-            return mapper.writeValueAsBytes(payload);
-        } catch (Exception e) {
-            throw new IllegalStateException("令牌序列化失败", e);
+            return claims.getStringClaim(name);
+        } catch (ParseException e) {
+            throw new InvalidTokenException("令牌声明非法: " + name);
         }
     }
 
-    private JsonNode readJson(byte[] json, String label) {
+    /** ≥32 字节直接用原密钥（保持已签发令牌可验）；过短（本地占位值）用 SHA-256 派生 32 字节。 */
+    private static byte[] signingKey(String secret) {
+        byte[] raw = secret.getBytes(StandardCharsets.UTF_8);
+        if (raw.length >= MIN_HS256_KEY_BYTES) {
+            return raw;
+        }
         try {
-            return mapper.readTree(json);
-        } catch (Exception e) {
-            throw new InvalidTokenException(label + "不是合法 JSON");
+            return MessageDigest.getInstance("SHA-256").digest(raw);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 不可用", e);
         }
-    }
-
-    private static byte[] decode(String part) {
-        try {
-            return B64_DECODER.decode(part);
-        } catch (IllegalArgumentException e) {
-            throw new InvalidTokenException("令牌编码非法");
-        }
-    }
-
-    private static String encode(byte[] bytes) {
-        return B64_ENCODER.encodeToString(bytes);
-    }
-
-    private static String text(JsonNode node, String field) {
-        JsonNode value = node == null ? null : node.get(field);
-        if (value == null || value.isNull() || !value.isTextual()) {
-            return null;
-        }
-        return value.asText();
     }
 }

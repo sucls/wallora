@@ -1,8 +1,8 @@
 package com.cycads.app.wallora.pipeline.service.mapping;
 
 import com.cycads.app.wallora.content.domain.ImageDraft;
-import com.cycads.app.wallora.ingest.NormalizedItem;
-import com.cycads.app.wallora.ingest.RightsFlags;
+import com.cycads.app.wallora.ingest.model.NormalizedItem;
+import com.cycads.app.wallora.ingest.model.RightsFlags;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -31,7 +31,13 @@ public interface ImageDraftMapper {
     @Mapping(target = "provenance", source = "item.provenance")
     @Mapping(target = "fetchedAt", source = "fetchedAt")
     @Mapping(target = "originalKey", source = "originalKey")
-    ImageDraft toDraft(NormalizedItem item, String originalKey, OffsetDateTime fetchedAt);
+    @Mapping(target = "categoryId", source = "categoryId")
+    ImageDraft toDraft(NormalizedItem item, String originalKey, OffsetDateTime fetchedAt, Long categoryId);
+
+    /** 兼容旧调用：不带分类归档。 */
+    default ImageDraft toDraft(NormalizedItem item, String originalKey, OffsetDateTime fetchedAt) {
+        return toDraft(item, originalKey, fetchedAt, null);
+    }
 
     /** 权限位转存库/快照用的键值对；业务判断只看这些布尔位。 */
     default Map<String, Object> toRightsMap(RightsFlags r) {
@@ -78,6 +84,9 @@ public interface ImageDraftMapper {
         putIfPresent(m, "license", n.license());
         putIfPresent(m, "licenseUrl", n.licenseUrl());
         putIfPresent(m, "categoryHint", n.categoryHint());
+        if (n.tags() != null && !n.tags().isEmpty()) {
+            m.put("tags", n.tags());
+        }
         m.put("rightsFlags", toRightsMap(n.rightsFlags()));
         return m;
     }

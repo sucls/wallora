@@ -44,7 +44,7 @@
 { "email": "ada@example.com", "phone": null, "password": "your-password", "nickname": "Ada" }
 ```
 
-- 邮箱与手机号至少填一个；密码 8–64 位（BCrypt 存储）；昵称可省略（默认取邮箱前缀或手机号后四位）。
+- 邮箱与手机号至少填一个；密码 8–64 位（**Argon2id** 存储；存量 BCrypt 哈希仍可登录，登录成功后自动升级为 Argon2id）；昵称可省略（默认取邮箱前缀或手机号后四位）。
 - 重复邮箱/手机号返回 400；成功返回与登录相同的令牌结构（含 `refreshToken`、`userId`、`role`）。
 
 ### `POST /api/v1/auth/login` — 登录

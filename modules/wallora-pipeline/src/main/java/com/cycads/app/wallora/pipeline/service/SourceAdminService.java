@@ -2,15 +2,18 @@ package com.cycads.app.wallora.pipeline.service;
 
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
-import com.cycads.app.wallora.ingest.AdapterConfigParser;
-import com.cycads.app.wallora.ingest.IngestAdapterRegistry;
-import com.cycads.app.wallora.ingest.SourceKeys;
-import com.cycads.app.wallora.ingest.api.ApiAdapterFactory;
-import com.cycads.app.wallora.ingest.api.ApiProfile;
-import com.cycads.app.wallora.ingest.api.DeclarativeApiAdapter;
-import com.cycads.app.wallora.ingest.site.SiteAdapter;
-import com.cycads.app.wallora.ingest.site.SiteAdapterFactory;
-import com.cycads.app.wallora.ingest.site.SiteProfile;
+import com.cycads.app.wallora.ingest.config.AdapterConfigParser;
+import com.cycads.app.wallora.ingest.spi.IngestAdapterRegistry;
+import com.cycads.app.wallora.ingest.support.SourceKeys;
+import com.cycads.app.wallora.ingest.adapter.api.ApiAdapterFactory;
+import com.cycads.app.wallora.ingest.adapter.api.ApiProfile;
+import com.cycads.app.wallora.ingest.adapter.api.DeclarativeApiAdapter;
+import com.cycads.app.wallora.ingest.adapter.directory.DirectoryAdapter;
+import com.cycads.app.wallora.ingest.adapter.directory.DirectoryAdapterFactory;
+import com.cycads.app.wallora.ingest.adapter.directory.DirectoryProfile;
+import com.cycads.app.wallora.ingest.adapter.site.SiteAdapter;
+import com.cycads.app.wallora.ingest.adapter.site.SiteAdapterFactory;
+import com.cycads.app.wallora.ingest.adapter.site.SiteProfile;
 import com.cycads.app.wallora.pipeline.domain.SourceEntity;
 import com.cycads.app.wallora.pipeline.query.SourceRepository;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 图源管理：运营在库里新增 / 修改 / 停用声明式适配器（api / site）。
+ * 图源管理：运营在库里新增 / 修改 / 停用声明式适配器（api / site / directory）。
  *
  * <p>写入前先按与运行时相同的解析链路校验配置（必填字段、未知键、模板变量、${ENV} 是否可解析），
  * 校验不通过直接返回 400，不写入无效配置；写入成功后调用 {@link IngestAdapterRegistry#reload()}
@@ -41,6 +44,7 @@ public class SourceAdminService {
 
     private static final String TYPE_API = "api";
     private static final String TYPE_SITE = "site";
+    private static final String TYPE_DIRECTORY = "directory";
 
     public record SourceView(
             Long id,
@@ -71,6 +75,7 @@ public class SourceAdminService {
     private final AdapterConfigParser configParser;
     private final SiteAdapterFactory siteAdapterFactory;
     private final ApiAdapterFactory apiAdapterFactory;
+    private final DirectoryAdapterFactory directoryAdapterFactory;
     private final IngestAdapterRegistry registry;
 
     public List<SourceView> list() {
@@ -123,9 +128,12 @@ public class SourceAdminService {
             if (TYPE_API.equals(type)) {
                 ApiProfile profile = configParser.api(config);
                 apiAdapterFactory.create(profile);
-            } else {
+            } else if (TYPE_SITE.equals(type)) {
                 SiteProfile profile = configParser.site(config);
                 siteAdapterFactory.create(profile);
+            } else {
+                DirectoryProfile profile = configParser.directory(config);
+                directoryAdapterFactory.create(profile);
             }
         } catch (IllegalArgumentException e) {
             throw bad(e.getMessage());
@@ -134,14 +142,20 @@ public class SourceAdminService {
 
     private static String normalizeType(String raw) {
         String type = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
-        if (!TYPE_API.equals(type) && !TYPE_SITE.equals(type)) {
-            throw bad("adapterType 仅支持 api / site（声明式适配器）: " + raw);
+        if (!TYPE_API.equals(type) && !TYPE_SITE.equals(type) && !TYPE_DIRECTORY.equals(type)) {
+            throw bad("adapterType 仅支持 api / site / directory（声明式适配器）: " + raw);
         }
         return type;
     }
 
     private static String adapterBean(String type) {
-        return TYPE_API.equals(type) ? DeclarativeApiAdapter.class.getName() : SiteAdapter.class.getName();
+        if (TYPE_API.equals(type)) {
+            return DeclarativeApiAdapter.class.getName();
+        }
+        if (TYPE_SITE.equals(type)) {
+            return SiteAdapter.class.getName();
+        }
+        return DirectoryAdapter.class.getName();
     }
 
     /** config 为空直接拒绝；name 缺省则补为图源名，两者不一致则拒绝（避免注册键与配置键分裂）。 */

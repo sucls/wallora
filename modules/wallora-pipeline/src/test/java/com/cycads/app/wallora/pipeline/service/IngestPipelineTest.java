@@ -2,19 +2,22 @@ package com.cycads.app.wallora.pipeline.service;
 
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
+import com.cycads.app.wallora.content.domain.Category;
 import com.cycads.app.wallora.content.domain.Image;
 import com.cycads.app.wallora.content.domain.ImageStatus;
 import com.cycads.app.wallora.content.domain.ImageVisibility;
 import com.cycads.app.wallora.content.query.ImageRepository;
-import com.cycads.app.wallora.ingest.AdapterType;
-import com.cycads.app.wallora.ingest.Candidate;
-import com.cycads.app.wallora.ingest.DiscoverRequest;
-import com.cycads.app.wallora.ingest.FetchedAsset;
-import com.cycads.app.wallora.ingest.IngestAdapter;
-import com.cycads.app.wallora.ingest.IngestAdapterRegistry;
-import com.cycads.app.wallora.ingest.IngestStage;
-import com.cycads.app.wallora.ingest.NormalizedItem;
-import com.cycads.app.wallora.ingest.RightsFlags;
+import com.cycads.app.wallora.content.service.CategoryService;
+import com.cycads.app.wallora.content.service.TagService;
+import com.cycads.app.wallora.ingest.spi.AdapterType;
+import com.cycads.app.wallora.ingest.model.Candidate;
+import com.cycads.app.wallora.ingest.model.DiscoverRequest;
+import com.cycads.app.wallora.ingest.model.FetchedAsset;
+import com.cycads.app.wallora.ingest.spi.IngestAdapter;
+import com.cycads.app.wallora.ingest.spi.IngestAdapterRegistry;
+import com.cycads.app.wallora.ingest.spi.IngestStage;
+import com.cycads.app.wallora.ingest.model.NormalizedItem;
+import com.cycads.app.wallora.ingest.model.RightsFlags;
 import com.cycads.app.wallora.pipeline.domain.IngestBatch;
 import com.cycads.app.wallora.pipeline.domain.IngestItem;
 import com.cycads.app.wallora.pipeline.domain.SourceEntity;
@@ -52,6 +55,8 @@ class IngestPipelineTest {
     private IngestItemRepository itemRepository;
     private ImageRepository imageRepository;
     private StorageService storageService;
+    private TagService tagService;
+    private CategoryService categoryService;
     private IngestPipeline pipeline;
 
     private final List<Image> savedImages = new ArrayList<>();
@@ -66,6 +71,8 @@ class IngestPipelineTest {
         itemRepository = mock(IngestItemRepository.class);
         imageRepository = mock(ImageRepository.class);
         storageService = mock(StorageService.class);
+        tagService = mock(TagService.class);
+        categoryService = mock(CategoryService.class);
 
         when(sourceRepository.findByName(anyString())).thenReturn(Optional.empty());
         when(sourceRepository.save(any(SourceEntity.class))).thenAnswer(inv -> {
@@ -98,7 +105,22 @@ class IngestPipelineTest {
 
         ImageDraftMapper mapper = Mappers.getMapper(ImageDraftMapper.class);
         pipeline = new IngestPipeline(registry, sourceRepository, batchRepository, itemRepository,
-                imageRepository, storageService, new IngestProperties(1200, 0.85), mapper);
+                imageRepository, storageService, new IngestProperties(1200, 0.85), mapper, tagService, categoryService);
+    }
+
+    @Test
+    void categoryIdFromTriggerIsWrittenToStoredImage() {
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("id-1", "https://img/1.png",
+                        Map.of("title", "Nebula", "author", "NASA", "sourcePage", "https://page/1"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "nebula", 5, "manual", 42L);
+
+        assertThat(summary.stored()).isEqualTo(1);
+        assertThat(savedImages).singleElement()
+                .satisfies(img -> assertThat(img.getCategoryId()).isEqualTo(42L));
     }
 
     @Test
@@ -242,6 +264,76 @@ class IngestPipelineTest {
         verify(batchRepository, never()).save(any(IngestBatch.class));
     }
 
+    @Test
+    void categoryHintResolvesToActiveCategoryWhenTriggerHasNoCategory() {
+        Category art = Category.create("Art", "art", 0);
+        ReflectionTestUtils.setField(art, "id", 8L);
+        when(categoryService.findBySlug("art")).thenReturn(Optional.of(art));
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("hint-1", "https://img/h.png", Map.of("title", "Hint"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        pipeline.run("stub", "q", 5);
+
+        assertThat(savedImages).singleElement()
+                .satisfies(img -> assertThat(img.getCategoryId()).isEqualTo(8L));
+    }
+
+    @Test
+    void autoPublishAdapterStoresPublishedImage() {
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("pub-1", "https://img/p.png", Map.of("title", "Pub"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        adapter.autoPublish = true;
+        when(registry.require("stub")).thenReturn(adapter);
+
+        pipeline.run("stub", "q", 5);
+
+        assertThat(savedImages).singleElement().satisfies(img -> {
+            assertThat(img.getStatus()).isEqualTo(ImageStatus.PUBLISHED);
+            assertThat(img.getVisibility()).isEqualTo(ImageVisibility.PUBLIC);
+            assertThat(img.getReviewedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void autoPublishNeverOverridesRestrictedRights() {
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("priv-1", "https://img/x.png", Map.of("title", "Priv"))),
+                png(1500, 2500), RightsFlags.restricted());
+        adapter.autoPublish = true;
+        when(registry.require("stub")).thenReturn(adapter);
+
+        pipeline.run("stub", "q", 5);
+
+        assertThat(savedImages).singleElement().satisfies(img -> {
+            assertThat(img.getStatus()).isEqualTo(ImageStatus.PRIVATE);
+            assertThat(img.getVisibility()).isEqualTo(ImageVisibility.PRIVATE);
+        });
+    }
+
+    @Test
+    void duplicateSkipsDoNotConsumeLimitAndScanContinuesToNewItems() {
+        IngestItem done = IngestItem.start(1L, 1L, "done-1");
+        done.succeed(IngestStage.STORED, null, Map.of());
+        when(itemRepository.findBySourceIdAndExternalId(eq(1L), eq("done-1"))).thenReturn(Optional.of(done));
+        StubAdapter adapter = new StubAdapter(
+                List.of(
+                        new Candidate("done-1", "https://img/d.png", Map.of("title", "Done")),
+                        new Candidate("new-1", "https://img/n1.png", Map.of("title", "New 1")),
+                        new Candidate("new-2", "https://img/n2.png", Map.of("title", "New 2"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "q", 1);
+
+        assertThat(summary.discovered()).isEqualTo(2);
+        assertThat(summary.skipped()).isEqualTo(1);
+        assertThat(summary.stored()).isEqualTo(1);
+        assertThat(savedImages).extracting(Image::getExternalId).containsExactly("new-1");
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static byte[] png(int w, int h) {
@@ -260,6 +352,8 @@ class IngestPipelineTest {
         private final RightsFlags rights;
         int acquireCalls;
         String failOnAcquire;
+        boolean autoPublish;
+        String categoryHint = "art";
 
         StubAdapter(List<Candidate> candidates, byte[] imageBytes, RightsFlags rights) {
             this.candidates = candidates;
@@ -275,6 +369,11 @@ class IngestPipelineTest {
         @Override
         public AdapterType adapterType() {
             return AdapterType.API;
+        }
+
+        @Override
+        public boolean autoPublish() {
+            return autoPublish;
         }
 
         @Override
@@ -299,7 +398,7 @@ class IngestPipelineTest {
                     candidate.hints().get("author"),
                     candidate.hints().get("sourcePage"),
                     size[0], size[1], "image", "Stub License", "https://license.test",
-                    rights, "art", null);
+                    rights, categoryHint, null, null);
         }
     }
 

@@ -24,10 +24,12 @@ import java.util.Map;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class IngestBatch {
 
+    /** 主键（自增）。 */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 所属图源 ID。 */
     @Column(name = "source_id", nullable = false)
     private Long sourceId;
 
@@ -35,28 +37,36 @@ public class IngestBatch {
     @Column(name = "trigger", nullable = false, length = 16)
     private String trigger;
 
+    /** 触发参数（如 query / limit / categorySlug，jsonb 保存便于对账）。 */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> params = Map.of();
 
+    /** 批次开始时间。 */
     @Column(name = "started_at", nullable = false)
     private OffsetDateTime startedAt;
 
+    /** 批次结束时间；为空表示仍在进行中。 */
     @Column(name = "finished_at")
     private OffsetDateTime finishedAt;
 
+    /** 发现条数（候选素材总数）。 */
     @Column(name = "n_discovered", nullable = false)
     private int nDiscovered;
 
+    /** 成功取回并写入的条数（当前管道把入库成功数写入此列）。 */
     @Column(name = "n_fetched", nullable = false)
     private int nFetched;
 
+    /** 已发布条数（审核发布流接入前恒为 0）。 */
     @Column(name = "n_published", nullable = false)
     private int nPublished;
 
+    /** 跳过条数（幂等命中或不满足入库门槛）。 */
     @Column(name = "n_skipped", nullable = false)
     private int nSkipped;
 
+    /** 失败条数。 */
     @Column(name = "n_failed", nullable = false)
     private int nFailed;
 

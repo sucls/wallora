@@ -5,15 +5,23 @@ import com.cycads.app.wallora.account.security.AuthPrincipal;
 import com.cycads.app.wallora.account.service.AuthProperties;
 import com.cycads.app.wallora.account.service.TokenService;
 import jakarta.servlet.FilterChain;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
-import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * JwtAuthFilter 只做认证：解析令牌 → 写入 AuthContext 与 SecurityContext（ROLE_ 权限）。
+ * 管理端 401/403 的授权由 SecurityConfig 过滤链负责（真实库冒烟见 LiveAuthTest / 手工 curl）。
+ */
 class JwtAuthFilterTest {
 
     private static final AuthProperties PROPS =
@@ -22,16 +30,18 @@ class JwtAuthFilterTest {
     private final TokenService tokenService = new TokenService(PROPS);
     private final JwtAuthFilter filter = new JwtAuthFilter(tokenService);
 
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+        AuthContext.clear();
+    }
+
     private String userToken() {
         return tokenService.issueAccessToken(new AuthPrincipal(9L, null, "user"));
     }
 
     private String adminToken() {
         return tokenService.issueAccessToken(new AuthPrincipal(1L, null, "admin"));
-    }
-
-    private String guestToken() {
-        return tokenService.issueAccessToken(new AuthPrincipal(null, "device-fp-1234567890", "guest"));
     }
 
     private MockHttpServletResponse call(String method, String uri, String authorization, FilterChain chain)
@@ -47,85 +57,68 @@ class JwtAuthFilterTest {
 
     @Test
     void publicEndpointPassesWithoutTokenAndKeepsContextEmpty() throws Exception {
-        AtomicReference<AuthContextProbe> probe = new AtomicReference<>();
-        MockHttpServletResponse response = call("GET", "/api/v1/images", null,
-                (req, res) -> probe.set(new AuthContextProbe(AuthContext.current().orElse(null))));
+        AtomicReference<AuthPrincipal> authProbe = new AtomicReference<>();
+        AtomicReference<Authentication> securityProbe = new AtomicReference<>();
+        MockHttpServletResponse response = call("GET", "/api/v1/images", null, (req, res) -> {
+            authProbe.set(AuthContext.current().orElse(null));
+            securityProbe.set(SecurityContextHolder.getContext().getAuthentication());
+        });
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(probe.get().principal()).isNull();
+        assertThat(authProbe.get()).isNull();
+        assertThat(securityProbe.get()).isNull();
         assertThat(AuthContext.current()).isEmpty();
     }
 
     @Test
     void publicEndpointWithInvalidTokenIsTreatedAsAnonymous() throws Exception {
-        AtomicReference<AuthContextProbe> probe = new AtomicReference<>();
+        AtomicReference<AuthPrincipal> probe = new AtomicReference<>();
         MockHttpServletResponse response = call("GET", "/api/v1/images", "Bearer garbage",
-                (req, res) -> probe.set(new AuthContextProbe(AuthContext.current().orElse(null))));
+                (req, res) -> probe.set(AuthContext.current().orElse(null)));
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(probe.get().principal()).isNull();
+        assertThat(probe.get()).isNull();
     }
 
     @Test
-    void validTokenPopulatesContextDuringRequestAndClearsAfter() throws Exception {
-        AtomicReference<AuthPrincipal> seen = new AtomicReference<>();
-        MockHttpServletResponse response = call("GET", "/api/v1/auth/me", "Bearer " + userToken(),
-                (req, res) -> seen.set(AuthContext.current().orElse(null)));
+    void validTokenPopulatesBothContextsAndClearsAfterRequest() throws Exception {
+        AtomicReference<AuthPrincipal> authSeen = new AtomicReference<>();
+        AtomicReference<String> authoritySeen = new AtomicReference<>();
+        MockHttpServletResponse response = call("GET", "/api/v1/auth/me", "Bearer " + adminToken(),
+                (req, res) -> {
+                    authSeen.set(AuthContext.current().orElse(null));
+                    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+                    List<String> authorities = authentication.getAuthorities().stream()
+                            .map(GrantedAuthority::getAuthority).toList();
+                    authoritySeen.set(String.join(",", authorities));
+                });
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(seen.get()).isEqualTo(new AuthPrincipal(9L, null, "user"));
+        assertThat(authSeen.get()).isEqualTo(new AuthPrincipal(1L, null, "admin"));
+        assertThat(authoritySeen.get()).isEqualTo("ROLE_ADMIN");
         assertThat(AuthContext.current()).isEmpty();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 
     @Test
-    void adminEndpointRejectsMissingOrInvalidTokenWith401() throws Exception {
-        AtomicReference<Boolean> chainCalled = new AtomicReference<>(false);
-        FilterChain chain = (req, res) -> chainCalled.set(true);
+    void userTokenGetsRoleUserAuthority() throws Exception {
+        AtomicReference<String> authoritySeen = new AtomicReference<>();
+        call("GET", "/api/v1/auth/me", "Bearer " + userToken(), (req, res) -> {
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            authoritySeen.set(authentication.getAuthorities().iterator().next().getAuthority());
+        });
 
-        MockHttpServletResponse missing = call("GET", "/api/admin/sources", null, chain);
-        MockHttpServletResponse invalid = call("GET", "/api/admin/sources", "Bearer not-a-token", chain);
-
-        assertThat(missing.getStatus()).isEqualTo(401);
-        assertThat(missing.getContentAsString(StandardCharsets.UTF_8)).contains("\"code\":40100");
-        assertThat(invalid.getStatus()).isEqualTo(401);
-        assertThat(chainCalled.get()).isFalse();
+        assertThat(authoritySeen.get()).isEqualTo("ROLE_USER");
     }
 
     @Test
-    void adminEndpointRejectsNonAdminTokensWith403() throws Exception {
-        FilterChain chain = (req, res) -> {
-            throw new AssertionError("不应进入控制器");
-        };
-
-        MockHttpServletResponse user = call("GET", "/api/admin/sources", "Bearer " + userToken(), chain);
-        MockHttpServletResponse guest = call("GET", "/api/admin/sources", "Bearer " + guestToken(), chain);
-
-        assertThat(user.getStatus()).isEqualTo(403);
-        assertThat(user.getContentAsString(StandardCharsets.UTF_8)).contains("\"code\":40300");
-        assertThat(guest.getStatus()).isEqualTo(403);
-    }
-
-    @Test
-    void adminEndpointAllowsAdminToken() throws Exception {
-        AtomicReference<AuthPrincipal> seen = new AtomicReference<>();
-        MockHttpServletResponse response = call("GET", "/api/admin/sources", "Bearer " + adminToken(),
-                (req, res) -> seen.set(AuthContext.current().orElse(null)));
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(seen.get()).isNotNull();
-        assertThat(seen.get().isAdmin()).isTrue();
-    }
-
-    @Test
-    void corsPreflightIsNeverBlocked() throws Exception {
+    void corsPreflightPassesThroughWithoutAuthentication() throws Exception {
         AtomicReference<Boolean> chainCalled = new AtomicReference<>(false);
         MockHttpServletResponse response = call("OPTIONS", "/api/admin/sources", null,
                 (req, res) -> chainCalled.set(true));
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(chainCalled.get()).isTrue();
-    }
-
-    private record AuthContextProbe(AuthPrincipal principal) {
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 }

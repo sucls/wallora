@@ -35,10 +35,12 @@ import java.util.Objects;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Image {
 
+    /** 主键（自增）。 */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 标题（公开展示，最长 200 字符）。 */
     @Column(nullable = false, length = 200)
     private String title;
 
@@ -46,18 +48,23 @@ public class Image {
     @Column(length = 120)
     private String author;
 
+    /** 作者/机构主页链接（署名跳转）。 */
     @Column(name = "author_url", length = 512)
     private String authorUrl;
 
+    /** 所属二级分类 ID；为空表示未归类。 */
     @Column(name = "category_id")
     private Long categoryId;
 
+    /** 媒体类型，当前固定为 {@code image}（预留视频等扩展）。 */
     @Column(name = "media_type", nullable = false, length = 16)
     private String mediaType = "image";
 
+    /** 原图宽度（像素）。 */
     @Column(nullable = false)
     private int width;
 
+    /** 原图高度（像素）。 */
     @Column(nullable = false)
     private int height;
 
@@ -65,12 +72,15 @@ public class Image {
     @Column(nullable = false, precision = 6, scale = 4)
     private BigDecimal ratio;
 
+    /** 主色（十六进制，如 #AABBCC；前端占位底色）。 */
     @Column(name = "dominant_color", length = 16)
     private String dominantColor;
 
+    /** 许可标识（如 CC0-1.0、proprietary 等，最长 64 字符）。 */
     @Column(length = 64)
     private String license;
 
+    /** 许可条款链接。 */
     @Column(name = "license_url", length = 255)
     private String licenseUrl;
 
@@ -79,15 +89,19 @@ public class Image {
     @Column(name = "rights_flags", nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> rightsFlags;
 
+    /** 来源标识（图源名称或适配器 sourceKey）。 */
     @Column(nullable = false, length = 64)
     private String source;
 
+    /** 来源侧素材 ID（与 source 组成幂等键）。 */
     @Column(name = "external_id", nullable = false, length = 128)
     private String externalId;
 
+    /** 来源页面链接（署名与授权举证）。 */
     @Column(name = "source_page", length = 512)
     private String sourcePage;
 
+    /** 抓取入库时间（许可快照时间点）。 */
     @Column(name = "fetched_at", nullable = false)
     private OffsetDateTime fetchedAt;
 
@@ -96,9 +110,11 @@ public class Image {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> provenance;
 
+    /** 原图对象存储 key（不含 URL，由存储服务按需签发）。 */
     @Column(name = "original_key", nullable = false, length = 255)
     private String originalKey;
 
+    /** 审核/发布状态：待审、已发布、已驳回、已下架或私有（不可绕过的状态机）。 */
     @Convert(converter = ImageStatusConverter.class)
     @Column(nullable = false, length = 16)
     private ImageStatus status = ImageStatus.PENDING_REVIEW;
@@ -108,18 +124,23 @@ public class Image {
     @Column(nullable = false, length = 16)
     private ImageVisibility visibility = ImageVisibility.PUBLIC;
 
+    /** 画质评分（0–10，预留用于排序与筛选）。 */
     @Column(name = "quality_score", precision = 4, scale = 2)
     private BigDecimal qualityScore;
 
+    /** 最近一次审核（通过或驳回）时间。 */
     @Column(name = "reviewed_at")
     private OffsetDateTime reviewedAt;
 
+    /** 审核人用户 ID（系统自动处理时为空）。 */
     @Column(name = "reviewed_by")
     private Long reviewedBy;
 
+    /** 驳回或下架原因（审核留痕）。 */
     @Column(name = "reject_reason", length = 255)
     private String rejectReason;
 
+    /** 记录创建时间。 */
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
@@ -210,6 +231,58 @@ public class Image {
         }
         String t = v.trim();
         return t.isEmpty() ? null : clip(t, max);
+    }
+
+    /** 后台编辑标题：去空白后不可为空，超长截断到列宽（200）。 */
+    public void editTitle(String newTitle) {
+        if (newTitle == null || newTitle.isBlank()) {
+            throw new IllegalArgumentException("标题不可为空");
+        }
+        this.title = clip(newTitle.trim(), 200);
+    }
+
+    /** 后台调整归类；{@code null} 表示取消归类（变为未分类）。 */
+    public void assignCategory(Long categoryId) {
+        this.categoryId = categoryId;
+    }
+
+    /**
+     * 后台调整可见性：私有立即进入 {@code PRIVATE}（不再对外、退出公开列表）；
+     * 转公开要求权利可分发，从私有恢复时回到待审，需重新上架。
+     */
+    public void changeVisibility(ImageVisibility target) {
+        if (target == null) {
+            throw new IllegalArgumentException("visibility 不可为空");
+        }
+        if (target == ImageVisibility.PRIVATE) {
+            this.visibility = ImageVisibility.PRIVATE;
+            this.status = ImageStatus.PRIVATE;
+            return;
+        }
+        if (!isDistributable()) {
+            throw new IllegalStateException("权利位不允许公开分发，不能设为公开");
+        }
+        if (visibility == ImageVisibility.PUBLIC) {
+            return;
+        }
+        this.visibility = ImageVisibility.PUBLIC;
+        if (status == ImageStatus.PRIVATE) {
+            this.status = ImageStatus.PENDING_REVIEW;
+        }
+    }
+
+    /** 已驳回 / 已下架内容恢复为待审（需公开可见且权利可分发）。 */
+    public void resubmit() {
+        if (status != ImageStatus.REJECTED && status != ImageStatus.DISABLED) {
+            throw new IllegalStateException("仅已驳回或已下架内容可恢复待审，当前状态: " + status);
+        }
+        if (visibility != ImageVisibility.PUBLIC || !isDistributable()) {
+            throw new IllegalStateException("私有或权利不可分发的内容不能恢复待审");
+        }
+        this.status = ImageStatus.PENDING_REVIEW;
+        this.rejectReason = null;
+        this.reviewedAt = null;
+        this.reviewedBy = null;
     }
 
     /** 上架：仅待审态 + 公开可见 + 权利可分发时才允许，防止绕过审核或误发受限素材。 */

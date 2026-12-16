@@ -1,6 +1,6 @@
 package com.cycads.app.wallora.pipeline.domain;
 
-import com.cycads.app.wallora.ingest.IngestStage;
+import com.cycads.app.wallora.ingest.spi.IngestStage;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 

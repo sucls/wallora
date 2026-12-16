@@ -1,7 +1,5 @@
 package com.cycads.app.wallora.content.service;
 
-import com.cycads.app.wallora.content.query.ImageCard;
-
 import java.util.List;
 
 /**
@@ -11,5 +9,5 @@ import java.util.List;
  * @param nextCursor 下一页游标；无下一页时为 null
  * @param hasMore    是否还有下一页
  */
-public record ImagePage(List<ImageCard> items, String nextCursor, boolean hasMore) {
+public record ImagePage(List<ImageSummary> items, String nextCursor, boolean hasMore) {
 }

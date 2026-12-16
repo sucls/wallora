@@ -7,8 +7,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.util.Locale;
@@ -26,7 +24,7 @@ public class AdminBootstrap implements ApplicationRunner {
 
     private final UserRepository userRepository;
     private final AuthProperties properties;
-    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final PasswordService passwordService;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -52,7 +50,7 @@ public class AdminBootstrap implements ApplicationRunner {
             }
             return;
         }
-        userRepository.save(User.admin(email, passwordEncoder.encode(password), "admin"));
+        userRepository.save(User.admin(email, passwordService.encode(password), "admin"));
         log.info("已创建引导管理员账号: {}", email);
     }
 }

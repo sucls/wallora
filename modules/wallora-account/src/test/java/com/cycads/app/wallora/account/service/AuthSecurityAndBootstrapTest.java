@@ -46,13 +46,15 @@ class AuthSecurityAndBootstrapTest {
         UserRepository repo = mock(UserRepository.class);
         when(repo.findByEmail("admin@example.test")).thenReturn(Optional.empty());
         AdminBootstrap bootstrap = new AdminBootstrap(repo,
-                props("secret-0123456789abcdef", "Admin@Example.test", "admin-pass-123"));
+                props("secret-0123456789abcdef", "Admin@Example.test", "admin-pass-123"), new PasswordService());
 
         bootstrap.run(new DefaultApplicationArguments());
 
         verify(repo).save(argThat(user -> user.isAdmin() && user.isActive()
                 && "admin@example.test".equals(user.getEmail())
-                && user.getPasswordHash() != null && !user.getPasswordHash().contains("admin-pass-123")));
+                && user.getPasswordHash() != null
+                && user.getPasswordHash().startsWith("$argon2id$")
+                && !user.getPasswordHash().contains("admin-pass-123")));
     }
 
     @Test
@@ -62,7 +64,7 @@ class AuthSecurityAndBootstrapTest {
         ReflectionTestUtils.setField(ordinary, "id", 1L);
         when(repo.findByEmail("admin@example.test")).thenReturn(Optional.of(ordinary));
         AdminBootstrap bootstrap = new AdminBootstrap(repo,
-                props("secret-0123456789abcdef", "admin@example.test", "admin-pass-123"));
+                props("secret-0123456789abcdef", "admin@example.test", "admin-pass-123"), new PasswordService());
 
         bootstrap.run(new DefaultApplicationArguments());
 
@@ -72,15 +74,16 @@ class AuthSecurityAndBootstrapTest {
     @Test
     void bootstrapSkipsWhenNotConfiguredAndFailsOnBadConfig() {
         UserRepository repo = mock(UserRepository.class);
-        new AdminBootstrap(repo, props("secret-0123456789abcdef", null, null))
+        PasswordService passwords = new PasswordService();
+        new AdminBootstrap(repo, props("secret-0123456789abcdef", null, null), passwords)
                 .run(new DefaultApplicationArguments());
         verify(repo, never()).save(any());
 
-        assertThatThrownBy(() -> new AdminBootstrap(repo, props("secret-0123456789abcdef", "bad-email", "admin-pass-123"))
+        assertThatThrownBy(() -> new AdminBootstrap(repo, props("secret-0123456789abcdef", "bad-email", "admin-pass-123"), passwords)
                 .run(new DefaultApplicationArguments()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("邮箱格式");
-        assertThatThrownBy(() -> new AdminBootstrap(repo, props("secret-0123456789abcdef", "admin@example.test", "short"))
+        assertThatThrownBy(() -> new AdminBootstrap(repo, props("secret-0123456789abcdef", "admin@example.test", "short"), passwords)
                 .run(new DefaultApplicationArguments()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("密码长度");

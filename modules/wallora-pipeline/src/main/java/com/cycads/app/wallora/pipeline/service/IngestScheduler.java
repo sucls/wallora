@@ -1,8 +1,8 @@
 package com.cycads.app.wallora.pipeline.service;
 
-import com.cycads.app.wallora.ingest.IngestAdapter;
-import com.cycads.app.wallora.ingest.IngestAdapterRegistry;
-import com.cycads.app.wallora.ingest.SyncPolicy;
+import com.cycads.app.wallora.ingest.spi.IngestAdapter;
+import com.cycads.app.wallora.ingest.spi.IngestAdapterRegistry;
+import com.cycads.app.wallora.ingest.model.SyncPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

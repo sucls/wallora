@@ -2,19 +2,23 @@ package com.cycads.app.wallora.pipeline.service;
 
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
-import com.cycads.app.wallora.ingest.AdapterConfigParser;
-import com.cycads.app.wallora.ingest.IngestAdapterRegistry;
-import com.cycads.app.wallora.ingest.api.ApiAdapterFactory;
-import com.cycads.app.wallora.ingest.api.DeclarativeApiAdapter;
-import com.cycads.app.wallora.ingest.site.SiteAdapterFactory;
+import com.cycads.app.wallora.ingest.config.AdapterConfigParser;
+import com.cycads.app.wallora.ingest.spi.IngestAdapterRegistry;
+import com.cycads.app.wallora.ingest.adapter.api.ApiAdapterFactory;
+import com.cycads.app.wallora.ingest.adapter.api.DeclarativeApiAdapter;
+import com.cycads.app.wallora.ingest.adapter.directory.DirectoryAdapter;
+import com.cycads.app.wallora.ingest.adapter.directory.DirectoryAdapterFactory;
+import com.cycads.app.wallora.ingest.adapter.site.SiteAdapterFactory;
 import com.cycads.app.wallora.pipeline.domain.SourceEntity;
 import com.cycads.app.wallora.pipeline.query.SourceRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -51,7 +55,7 @@ class SourceAdminServiceTest {
         sourceRepository = mock(SourceRepository.class);
         registry = mock(IngestAdapterRegistry.class);
         service = new SourceAdminService(sourceRepository, new AdapterConfigParser(),
-                new SiteAdapterFactory(), new ApiAdapterFactory(), registry);
+                new SiteAdapterFactory(), new ApiAdapterFactory(), new DirectoryAdapterFactory(), registry);
         when(sourceRepository.save(any(SourceEntity.class))).thenAnswer(inv -> {
             SourceEntity saved = inv.getArgument(0);
             if (saved.getId() == null) {
@@ -126,6 +130,39 @@ class SourceAdminServiceTest {
     }
 
     @Test
+    void createAcceptsDirectorySourceWhenPathExists(@TempDir Path dir) {
+        when(sourceRepository.existsByName("local-dir")).thenReturn(false);
+        Map<String, Object> config = new HashMap<>();
+        config.put("path", dir.toString());
+
+        SourceAdminService.SourceView view = service.create(
+                new SourceAdminService.CreateSource("local-dir", "directory", config, null));
+
+        assertThat(view.adapterType()).isEqualTo("directory");
+        assertThat(view.adapterBean()).isEqualTo(DirectoryAdapter.class.getName());
+        assertThat(view.config()).containsEntry("name", "local-dir").containsEntry("path", dir.toString());
+        verify(registry).reload();
+    }
+
+    @Test
+    void createRejectsDirectorySourceWithMissingPath() {
+        when(sourceRepository.existsByName("missing-dir")).thenReturn(false);
+        Map<String, Object> config = new HashMap<>();
+        config.put("path", tempMissingPath());
+
+        assertThatThrownBy(() -> service.create(
+                new SourceAdminService.CreateSource("missing-dir", "directory", config, true)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST))
+                .hasMessageContaining("目录不存在");
+        verify(sourceRepository, never()).save(any());
+    }
+
+    private static String tempMissingPath() {
+        return Path.of(System.getProperty("java.io.tmpdir"), "wallora-missing-" + System.nanoTime()).toString();
+    }
+
+    @Test
     void createRejectsNonDeclarativeType() {
         assertThatThrownBy(() -> service.create(
                 new SourceAdminService.CreateSource("db-upload", "upload", map(API_CONFIG), true)))
@@ -135,7 +172,7 @@ class SourceAdminServiceTest {
 
     @Test
     void updateToggleEnabledKeepsExistingAdapterBeanAndConfig() {
-        String bean = "com.cycads.app.wallora.ingest.api.ClevelandAdapter";
+        String bean = "com.cycads.app.wallora.ingest.adapter.api.builtin.ClevelandAdapter";
         SourceEntity existing = SourceEntity.declared("cleveland", "api", bean, true, Map.of());
         when(sourceRepository.findById(7L)).thenReturn(Optional.of(existing));
 
@@ -151,7 +188,7 @@ class SourceAdminServiceTest {
     @Test
     void updateWithConfigSwitchesSourceToDatabaseDefinition() {
         SourceEntity existing = SourceEntity.declared("cleveland", "api",
-                "com.cycads.app.wallora.ingest.api.ClevelandAdapter", true, Map.of());
+                "com.cycads.app.wallora.ingest.adapter.api.builtin.ClevelandAdapter", true, Map.of());
         when(sourceRepository.findById(7L)).thenReturn(Optional.of(existing));
 
         SourceAdminService.SourceView view = service.update(7L,

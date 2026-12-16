@@ -1,6 +1,6 @@
 package com.cycads.app.wallora.pipeline.domain;
 
-import com.cycads.app.wallora.ingest.IngestAdapter;
+import com.cycads.app.wallora.ingest.spi.IngestAdapter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -35,10 +35,12 @@ import java.util.Map;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SourceEntity {
 
+    /** 主键（自增）。 */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 图源名称（唯一，幂等键与存储路径前缀；创建后不可修改）。 */
     @Column(nullable = false, unique = true, length = 64)
     private String name;
 
@@ -46,16 +48,20 @@ public class SourceEntity {
     @Column(name = "adapter_type", nullable = false, length = 16)
     private String adapterType;
 
+    /** 适配器实现类全限定名（如 {@code ...ClevelandAdapter}）。 */
     @Column(name = "adapter_bean", nullable = false, length = 128)
     private String adapterBean;
 
+    /** 是否启用；停用后不参与手工与定时采集。 */
     @Column(nullable = false)
     private boolean enabled = true;
 
+    /** 声明式配置 JSON（与 YAML 同构）；为空表示仅运行镜像或默认定义。 */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> config = Map.of();
 
+    /** 最近一次采集完成时间；为空表示从未采集。 */
     @Column(name = "last_sync_at")
     private OffsetDateTime lastSyncAt;
 

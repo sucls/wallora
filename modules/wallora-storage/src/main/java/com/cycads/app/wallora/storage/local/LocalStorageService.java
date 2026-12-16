@@ -2,7 +2,6 @@ package com.cycads.app.wallora.storage.local;
 
 import com.cycads.app.wallora.storage.StorageProperties;
 import com.cycads.app.wallora.storage.StorageService;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
@@ -24,7 +23,6 @@ import java.util.HexFormat;
  * 注意本地签名只防 URL 外泄后被长期盗用，不防同机直连——真正的防盗链要等 OSS + CDN（方案 7.7）。
  */
 @Service
-@ConditionalOnProperty(name = "wallora.storage.provider", havingValue = "local", matchIfMissing = true)
 public class LocalStorageService implements StorageService {
 
     private final Path root;
@@ -77,6 +75,20 @@ public class LocalStorageService implements StorageService {
     @Override
     public String provider() {
         return "local";
+    }
+
+    @Override
+    public boolean verifySignature(String key, long exp, String sig) {
+        return verify(key, exp, sig);
+    }
+
+    @Override
+    public byte[] read(String key) {
+        try {
+            return Files.readAllBytes(resolve(key));
+        } catch (IOException e) {
+            throw new UncheckedIOException("读取本地文件失败: " + key, e);
+        }
     }
 
     /** 校验签名与过期时间；供文件下发接口调用。 */

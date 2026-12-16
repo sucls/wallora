@@ -1,8 +1,8 @@
 package com.cycads.app.wallora.pipeline.service.mapping;
 
 import com.cycads.app.wallora.content.domain.ImageDraft;
-import com.cycads.app.wallora.ingest.NormalizedItem;
-import com.cycads.app.wallora.ingest.RightsFlags;
+import com.cycads.app.wallora.ingest.model.NormalizedItem;
+import com.cycads.app.wallora.ingest.model.RightsFlags;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
@@ -51,6 +51,24 @@ class ImageDraftMapperTest {
         assertThat(draft.rightsFlags())
                 .containsEntry("canCommercial", true)
                 .containsEntry("canRedistribute", true);
+    }
+
+    @Test
+    void mapsCategoryIdAndTags() {
+        NormalizedItem item = NormalizedItem.builder()
+                .source("unsplash")
+                .externalId("abc")
+                .title("Wall")
+                .width(1080)
+                .height(1920)
+                .rightsFlags(RightsFlags.restricted())
+                .tags(java.util.List.of("style:极简", "color:蓝色"))
+                .build();
+
+        ImageDraft draft = mapper.toDraft(item, "k", OffsetDateTime.now(), 7L);
+
+        assertThat(draft.categoryId()).isEqualTo(7L);
+        assertThat(mapper.snapshot(item)).containsEntry("tags", java.util.List.of("style:极简", "color:蓝色"));
     }
 
     @Test

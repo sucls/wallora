@@ -1,0 +1,2069 @@
+openapi: 3.0.3
+info:
+  title: Wallora API
+  version: 1.0.0
+  description: |
+    Wallora 服务端对外接口契约。前端的类型由本文件生成（openapi-typescript），禁止手写后端结构 interface。
+    当前覆盖：账号与认证（/api/v1/auth/**）、公开内容（/api/v1/images、/api/v1/images/{id}、/api/v1/categories、/api/v1/tags、/api/v1/favorites）、
+    管理端图源、分类与采集（/api/admin/**）以及本地签名文件下发（/files/**）。
+servers:
+  - url: /
+tags:
+  - name: auth
+    description: 账号与认证
+  - name: admin-sources
+    description: 管理端 · 图源管理（需 admin 角色）
+  - name: admin-ingest
+    description: 管理端 · 采集任务（需 admin 角色）
+  - name: admin-categories
+    description: 管理端 · 分类维护（两级分类与检索关键词，需 admin 角色）
+  - name: content
+    description: 公开内容与文件（无需登录）
+  - name: favorites
+    description: 收藏（需登录账号）
+paths:
+  /api/v1/auth/guest:
+    post:
+      tags: [auth]
+      summary: 游客登记 / 续期
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuestRequest' }
+      responses:
+        '200':
+          description: 匿名访问令牌
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      summary: 注册并登录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '200':
+          description: 令牌对
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: 账号密码登录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: 令牌对
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: 刷新令牌
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: 新的令牌对
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      summary: 当前身份
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 当前身份
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/deactivate:
+    post:
+      tags: [auth]
+      summary: 注销当前账号（软停用）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 已注销
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoidResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/admin/categories:
+    get:
+      tags: [admin-categories]
+      summary: 分类列表（含两级与检索关键词）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 分类列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategoryListResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [admin-categories]
+      summary: 新增分类（parentId 为空是一级类目）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryUpsertRequest' }
+      responses:
+        '201':
+          description: 新建分类
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategoryResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /api/admin/categories/{id}:
+    put:
+      tags: [admin-categories]
+      summary: 更新分类
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryUpsertRequest' }
+      responses:
+        '200':
+          description: 更新后的分类
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategoryResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /api/admin/sources:
+    get:
+      tags: [admin-sources]
+      summary: 列出全部图源
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 图源列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SourceListResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [admin-sources]
+      summary: 新增库内声明式图源
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSourceRequest' }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SourceResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /api/admin/sources/{id}:
+    put:
+      tags: [admin-sources]
+      summary: 修改图源（字段缺省表示不变）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSourceRequest' }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SourceResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /api/admin/ingest/runs:
+    post:
+      tags: [admin-ingest]
+      summary: 手工触发一次采集（同步执行）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RunRequest' }
+      responses:
+        '200':
+          description: 本次批次摘要
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchSummaryResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/admin/ingest/batches:
+    get:
+      tags: [admin-ingest]
+      summary: 最近 50 个采集批次
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 批次列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchListResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /api/admin/ingest/batches/{id}/items:
+    get:
+      tags: [admin-ingest]
+      summary: 批次逐条状态
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 条目列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemListResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /api/v1/images:
+    get:
+      tags: [content]
+      summary: 公开上架图片列表（无需登录，keyset 游标分页）
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string }
+          description: 分类 slug
+        - name: q
+          in: query
+          schema: { type: string }
+          description: 标题或作者关键词
+        - name: tag
+          in: query
+          schema: { type: string }
+          description: 标签名称（精确匹配）
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: size
+          in: query
+          schema: { type: integer, default: 24, minimum: 1, maximum: 60 }
+      responses:
+        '200':
+          description: 图片分页
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImagePageResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+  /api/v1/images/{id}:
+    get:
+      tags: [content]
+      summary: 公开图片详情（无需登录）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 图片详情
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageDetailResponse' }
+        '404':
+          $ref: '#/components/responses/Error'
+  /api/v1/home-hero:
+    get:
+      tags: [content]
+      summary: 首页主视觉（无需登录；管理端可配置 3 张，未配置时自动取最新上架 3 张）
+      responses:
+        '200':
+          description: 首页主视觉图片列表（最多 3 张）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HomeHeroPublicResponse' }
+  /api/v1/categories:
+    get:
+      tags: [content]
+      summary: 生效分类树（类目 → 分类，父级图片数已聚合子分类）
+      responses:
+        '200':
+          description: 分类树
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryListResponse' }
+  /api/v1/tags:
+    get:
+      tags: [content]
+      summary: 标签列表及上架图片数
+      responses:
+        '200':
+          description: 标签列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagListResponse' }
+  /api/v1/favorites/ids:
+    get:
+      tags: [favorites]
+      summary: 当前用户收藏的图片 id（需登录）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 收藏 id 列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FavoriteIdsResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/favorites:
+    get:
+      tags: [favorites]
+      summary: 当前用户收藏列表（需登录，游标分页）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: size
+          in: query
+          schema: { type: integer, default: 24, minimum: 1, maximum: 60 }
+      responses:
+        '200':
+          description: 收藏图片分页
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FavoritePageResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/favorites/{imageId}:
+    post:
+      tags: [favorites]
+      summary: 收藏图片（需登录，幂等）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 已收藏
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FavoriteStateResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [favorites]
+      summary: 取消收藏（需登录，幂等）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 已取消收藏
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FavoriteStateResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+  /files/{key}:
+    get:
+      tags: [content]
+      summary: 本地存储签名文件下发（exp/sig 由图片接口返回）
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string }
+        - name: exp
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: sig
+          in: query
+          required: true
+          schema: { type: string }
+        - name: download
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: 文件内容
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '403':
+          $ref: '#/components/responses/Error'
+  /api/admin/images:
+    get:
+      tags: [admin-images]
+      summary: 管理端图库列表（全状态，支持关键词/状态/可见性/图源/分类/标签/未打标/未分类筛选）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [pending_review, published, rejected, disabled, private] } }
+        - { name: visibility, in: query, schema: { type: string, enum: [public, private] } }
+        - { name: source, in: query, schema: { type: string } }
+        - { name: categoryId, in: query, schema: { type: integer, format: int64 } }
+        - { name: tagId, in: query, schema: { type: integer, format: int64 } }
+        - { name: untagged, in: query, schema: { type: boolean } }
+        - { name: uncategorized, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 24 } }
+      responses:
+        '200':
+          description: 图片分页
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminImagePageResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/images/stats:
+    get:
+      tags: [admin-images]
+      summary: 管理端图库统计（状态/可见性/来源/无标签/未分类）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 统计
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminImageStatsResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/images/title-suggestion:
+    get:
+      tags: [admin-images]
+      summary: 随机生成图片标题（可插拔提供方，默认按数据库命名词库；避开当前标题与库中已有标题，不落库）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: imageId, in: query, schema: { type: integer, format: int64 }, description: 可选；传入后自动带出图片分类/原图 key，供后续 AI 按图取名 }
+        - { name: categoryId, in: query, schema: { type: integer, format: int64 } }
+        - { name: categorySlug, in: query, schema: { type: string } }
+        - { name: exclude, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: 建议标题
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminImageTitleSuggestionResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/images/{id}:
+    get:
+      tags: [admin-images]
+      summary: 图片详情（含属性、标签、规则标签建议与签名地址）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 详情
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminImageDetailResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [admin-images]
+      summary: 编辑单张图片（标题、分类、可见性、状态操作、标签增删）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminImageUpdateRequest' }
+      responses:
+        '200':
+          description: 更新后的详情
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminImageDetailResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/images/batch:
+    post:
+      tags: [admin-images]
+      summary: 批量操作（按 ids 或按图源/筛选条件：公开、私有、改分类、加/删标签、上架、驳回、下架、恢复待审）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminImageBatchRequest' }
+      responses:
+        '200':
+          description: 批量结果（逐条失败不中断）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminImageBatchResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/themes:
+    get:
+      tags: [admin-title-lexicon]
+      summary: 命名主题列表（含启用词条计数与别名）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 主题列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleThemeListResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin-title-lexicon]
+      summary: 新增命名主题
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleThemeCreateRequest' }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleThemeResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/themes/{themeKey}:
+    put:
+      tags: [admin-title-lexicon]
+      summary: 修改命名主题（名称 / 独立短标题概率 / 启用状态）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: themeKey, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleThemeUpdateRequest' }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleThemeResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/terms:
+    get:
+      tags: [admin-title-lexicon]
+      summary: 命名词条列表（按主题 / 类型 / 关键词筛选）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: themeKey, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { type: string, enum: [prefix, suffix, standalone] } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: 词条列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleTermListResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin-title-lexicon]
+      summary: 新增命名词条
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleTermCreateRequest' }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleTermResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/terms/{id}:
+    put:
+      tags: [admin-title-lexicon]
+      summary: 修改命名词条文本或启用状态
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleTermUpdateRequest' }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleTermResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin-title-lexicon]
+      summary: 删除命名词条
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoidResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/aliases:
+    post:
+      tags: [admin-title-lexicon]
+      summary: 新增主题别名（分类 slug 片段或中文名包含即命中）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleAliasCreateRequest' }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleAliasResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/aliases/{id}:
+    delete:
+      tags: [admin-title-lexicon]
+      summary: 删除主题别名
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoidResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/preview:
+    get:
+      tags: [admin-title-lexicon]
+      summary: 按当前词库即时预览候选标题
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: themeKey, in: query, schema: { type: string } }
+        - { name: count, in: query, schema: { type: integer, minimum: 1, maximum: 10 } }
+      responses:
+        '200':
+          description: 候选标题
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitlePreviewResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/providers:
+    get:
+      tags: [admin-title-lexicon]
+      summary: 当前生效与可用的标题建议提供方
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 提供方信息
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleProviderInfoResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/tags:
+    get:
+      tags: [admin-tags]
+      summary: 标签列表（计数覆盖全部图片）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: type, in: query, schema: { type: string, enum: [style, subject, color, place] } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: 标签列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTagListResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin-tags]
+      summary: 新增标签（受控类型）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminTagUpsertRequest' }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTagResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/tags/{id}:
+    put:
+      tags: [admin-tags]
+      summary: 修改标签名称或类型
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminTagUpsertRequest' }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTagResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin-tags]
+      summary: 删除标签（同时解除图片关联）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoidResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/users:
+    get:
+      tags: [admin-users]
+      summary: 用户列表（关键词/角色/状态筛选）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: role, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [active, disabled] } }
+      responses:
+        '200':
+          description: 用户列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserListResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/users/{id}:
+    patch:
+      tags: [admin-users]
+      summary: 修改用户昵称/角色/启用状态（不可改自己的角色与状态，至少保留一个启用的管理员）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminUserUpdateRequest' }
+      responses:
+        '200':
+          description: 更新后的用户
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/roles:
+    get:
+      tags: [admin-users]
+      summary: 角色列表（含权限点与成员统计）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 角色列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleListResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin-users]
+      summary: 新增自定义角色并分配权限点
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleUpsertRequest' }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/roles/{code}:
+    put:
+      tags: [admin-users]
+      summary: 编辑角色名称/说明与自定义角色权限（内置角色权限不可改）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleUpsertRequest' }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin-users]
+      summary: 删除自定义角色（内置角色与仍有成员使用的角色不可删除）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoidResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/permissions:
+    get:
+      tags: [admin-users]
+      summary: 管理端权限点目录（角色授权勾选与展示）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 权限点目录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PermissionDirectoryResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/storage:
+    get:
+      tags: [admin-storage]
+      summary: 存储概览（当前提供方、本地对象统计、S3 目标配置，不回显密钥）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 存储概览
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageInventoryResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/storage/config:
+    put:
+      tags: [admin-storage]
+      summary: 在线保存 S3 配置（留空的 Access Key / Secret Key 保持原值；即时生效无需重启）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StorageS3ConfigRequest' }
+      responses:
+        '200':
+          description: 保存后的存储概览
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageInventoryResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/storage/provider:
+    post:
+      tags: [admin-storage]
+      summary: 运行时切换存储提供方（切 s3 前校验配置并探测连通性；即时生效无需重启）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StorageProviderRequest' }
+      responses:
+        '200':
+          description: 切换后的存储概览
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageInventoryResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/storage/probe:
+    post:
+      tags: [admin-storage]
+      summary: 探测 S3 目标连通性并统计桶内对象数
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 探测结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageProbeResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/storage/sync:
+    post:
+      tags: [admin-storage]
+      summary: 把本地对象同步到 S3（幂等：已存在且大小一致跳过）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StorageSyncRequest' }
+      responses:
+        '200':
+          description: 同步结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageSyncResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/home-hero:
+    get:
+      tags: [admin-home]
+      summary: 读取首页主视觉配置（未人工配置时 auto=true，items 为最新上架 3 张预览）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 首页主视觉配置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminHomeHeroResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin-home]
+      summary: 保存首页主视觉（最多 3 张已上架且公开的图片，按顺序展示；传空数组恢复自动模式）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminHomeHeroSaveRequest' }
+      responses:
+        '200':
+          description: 保存后的首页主视觉配置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminHomeHeroResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: 统一错误响应
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { nullable: true }
+    VoidResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { nullable: true }
+    GuestRequest:
+      type: object
+      required: [deviceFp]
+      properties:
+        deviceFp: { type: string, minLength: 16, maxLength: 64 }
+    RegisterRequest:
+      type: object
+      properties:
+        email: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        password: { type: string, minLength: 8, maxLength: 64 }
+        nickname: { type: string, nullable: true }
+    LoginRequest:
+      type: object
+      required: [account, password]
+      properties:
+        account: { type: string }
+        password: { type: string }
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    AuthTokens:
+      type: object
+      required: [accessToken, tokenType, expiresIn, role]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string, nullable: true }
+        tokenType: { type: string, example: Bearer }
+        expiresIn: { type: integer, format: int64 }
+        role: { type: string }
+        userId: { type: integer, format: int64, nullable: true }
+        deviceFp: { type: string, nullable: true }
+    AuthTokensResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AuthTokens' }
+    MeView:
+      type: object
+      required: [role, permissions]
+      properties:
+        role: { type: string }
+        userId: { type: integer, format: int64, nullable: true }
+        deviceFp: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        nickname: { type: string, nullable: true }
+        permissions:
+          type: array
+          items: { type: string }
+          description: 当前角色拥有的管理端权限点（游客与普通用户为空数组）
+    MeResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/MeView' }
+    SourceView:
+      type: object
+      required: [id, name, adapterType, adapterBean, enabled, configured, config]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        adapterType: { type: string, enum: [api, site, upload, directory, generate] }
+        adapterBean: { type: string }
+        enabled: { type: boolean }
+        configured: { type: boolean }
+        config:
+          type: object
+          additionalProperties: true
+        lastSyncAt: { type: string, format: date-time, nullable: true }
+    SourceListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/SourceView' }
+    SourceResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/SourceView' }
+    CreateSourceRequest:
+      type: object
+      required: [name, adapterType, config]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,62}$' }
+        adapterType: { type: string, enum: [api, site, directory] }
+        config:
+          type: object
+          additionalProperties: true
+        enabled: { type: boolean, nullable: true }
+    UpdateSourceRequest:
+      type: object
+      properties:
+        adapterType: { type: string, enum: [api, site, directory], nullable: true }
+        config:
+          type: object
+          additionalProperties: true
+          nullable: true
+        enabled: { type: boolean, nullable: true }
+    RunRequest:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string }
+        query: { type: string, nullable: true }
+        limit: { type: integer, minimum: 1, maximum: 100, nullable: true, default: 20 }
+        categorySlug:
+          type: string
+          nullable: true
+          description: 按分类采集：未传 query 时用该分类的 searchKeyword，入库图片归入该分类
+    BatchSummary:
+      type: object
+      required: [batchId, source, discovered, stored, skipped, failed]
+      properties:
+        batchId: { type: integer, format: int64 }
+        source: { type: string }
+        discovered: { type: integer }
+        stored: { type: integer }
+        skipped: { type: integer }
+        failed: { type: integer }
+    BatchSummaryResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/BatchSummary' }
+    BatchView:
+      type: object
+      required: [id, sourceId, trigger, discovered, fetched, published, skipped, failed]
+      properties:
+        id: { type: integer, format: int64 }
+        sourceId: { type: integer, format: int64 }
+        trigger: { type: string, enum: [manual, schedule, upload, rescan] }
+        params:
+          type: object
+          additionalProperties: true
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, nullable: true }
+        discovered: { type: integer }
+        fetched: { type: integer }
+        published: { type: integer }
+        skipped: { type: integer }
+        failed: { type: integer }
+    BatchListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/BatchView' }
+    ItemView:
+      type: object
+      required: [id, batchId, externalId, status, attempts]
+      properties:
+        id: { type: integer, format: int64 }
+        batchId: { type: integer, format: int64 }
+        externalId: { type: string }
+        stage: { type: string, nullable: true }
+        status: { type: string, enum: [running, success, failed, skipped] }
+        attempts: { type: integer }
+        lastError: { type: string, nullable: true }
+        rawKey: { type: string, nullable: true }
+        updatedAt: { type: string, format: date-time, nullable: true }
+        title: { type: string, nullable: true }
+        imageId: { type: integer, format: int64, nullable: true }
+        thumbnailUrl: { type: string, nullable: true }
+    ItemListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ItemView' }
+    ImageCardView:
+      type: object
+      required: [id, title, width, height, ratio, imageUrl]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        author: { type: string, nullable: true }
+        width: { type: integer }
+        height: { type: integer }
+        ratio: { type: number, format: double }
+        dominantColor: { type: string, nullable: true }
+        categoryId: { type: integer, format: int64, nullable: true }
+        imageUrl: { type: string }
+    ImagePage:
+      type: object
+      required: [items, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ImageCardView' }
+        nextCursor: { type: string, nullable: true }
+        hasMore: { type: boolean }
+    ImagePageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/ImagePage' }
+    HomeHeroPublicResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ImageCardView' }
+    ImageDetailView:
+      type: object
+      required: [id, title, width, height, ratio, attributionRequired, imageUrl, downloadUrl]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        author: { type: string, nullable: true }
+        authorUrl: { type: string, nullable: true }
+        categoryId: { type: integer, format: int64, nullable: true }
+        categoryName: { type: string, nullable: true }
+        categorySlug: { type: string, nullable: true }
+        width: { type: integer }
+        height: { type: integer }
+        ratio: { type: number, format: double }
+        dominantColor: { type: string, nullable: true }
+        license: { type: string, nullable: true }
+        licenseUrl: { type: string, nullable: true }
+        source: { type: string, nullable: true }
+        sourcePage: { type: string, nullable: true }
+        attributionRequired: { type: boolean }
+        imageUrl: { type: string }
+        downloadUrl: { type: string }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/ImageTagView' }
+    ImageDetailResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/ImageDetailView' }
+    ImageTagView:
+      type: object
+      required: [id, name, type]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        type: { type: string }
+    CategoryView:
+      type: object
+      required: [id, name, slug, imageCount, children]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        imageCount: { type: integer, format: int64 }
+        parentId: { type: integer, format: int64, nullable: true }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/CategoryView' }
+    CategoryListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/CategoryView' }
+    TagView:
+      type: object
+      required: [id, name, type, imageCount]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        type: { type: string }
+        imageCount: { type: integer, format: int64 }
+    TagListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TagView' }
+    AdminCategoryView:
+      type: object
+      required: [id, name, slug, sort, status, imageCount]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        sort: { type: integer }
+        status: { type: string }
+        parentId: { type: integer, format: int64, nullable: true }
+        searchKeyword: { type: string, nullable: true }
+        imageCount: { type: integer, format: int64 }
+    AdminCategoryListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminCategoryView' }
+    AdminCategoryResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminCategoryView' }
+    CategoryUpsertRequest:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string }
+        slug: { type: string }
+        sort: { type: integer, nullable: true, default: 0 }
+        parentId: { type: integer, format: int64, nullable: true, description: "为空是一级类目；仅支持两级" }
+        searchKeyword: { type: string, nullable: true, description: "按分类采集时填入 {query} 的检索词" }
+    FavoriteState:
+      type: object
+      required: [imageId, favorited]
+      properties:
+        imageId: { type: integer, format: int64 }
+        favorited: { type: boolean }
+    FavoriteStateResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/FavoriteState' }
+    FavoriteIds:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items: { type: integer, format: int64 }
+    FavoriteIdsResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/FavoriteIds' }
+    FavoritePage:
+      type: object
+      required: [items, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ImageCardView' }
+        nextCursor: { type: string, nullable: true }
+        hasMore: { type: boolean }
+    FavoritePageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/FavoritePage' }
+    AdminTagRef:
+      type: object
+      required: [id, name, type]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        type: { type: string }
+    AdminTagSuggestion:
+      type: object
+      required: [name, type, reason]
+      properties:
+        name: { type: string }
+        type: { type: string }
+        reason: { type: string }
+    AdminImageRow:
+      type: object
+      required: [id, title, width, height, status, visibility, tags, imageUrl]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        author: { type: string, nullable: true }
+        width: { type: integer }
+        height: { type: integer }
+        ratio: { type: number }
+        dominantColor: { type: string, nullable: true }
+        categoryId: { type: integer, format: int64, nullable: true }
+        categoryName: { type: string, nullable: true }
+        categorySlug: { type: string, nullable: true }
+        source: { type: string }
+        externalId: { type: string }
+        license: { type: string, nullable: true }
+        status: { type: string }
+        visibility: { type: string }
+        createdAt: { type: string, format: date-time }
+        fetchedAt: { type: string, format: date-time }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/AdminTagRef' }
+        imageUrl: { type: string }
+    AdminImagePageData:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AdminImageRow' }
+        total: { type: integer, format: int64 }
+        page: { type: integer }
+        size: { type: integer }
+    AdminImagePageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminImagePageData' }
+    AdminImageDetail:
+      type: object
+      required: [id, title, width, height, status, visibility, tags, suggestions, imageUrl, downloadUrl]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        author: { type: string, nullable: true }
+        authorUrl: { type: string, nullable: true }
+        categoryId: { type: integer, format: int64, nullable: true }
+        categoryName: { type: string, nullable: true }
+        categorySlug: { type: string, nullable: true }
+        mediaType: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+        ratio: { type: number }
+        dominantColor: { type: string, nullable: true }
+        license: { type: string, nullable: true }
+        licenseUrl: { type: string, nullable: true }
+        source: { type: string }
+        externalId: { type: string }
+        sourcePage: { type: string, nullable: true }
+        fetchedAt: { type: string, format: date-time }
+        provenance: { type: object, additionalProperties: true, nullable: true }
+        originalKey: { type: string }
+        status: { type: string }
+        visibility: { type: string }
+        rightsFlags: { type: object, additionalProperties: true }
+        qualityScore: { type: number, nullable: true }
+        reviewedAt: { type: string, format: date-time, nullable: true }
+        reviewedBy: { type: integer, format: int64, nullable: true }
+        rejectReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/AdminTagRef' }
+        suggestions:
+          type: array
+          items: { $ref: '#/components/schemas/AdminTagSuggestion' }
+        imageUrl: { type: string }
+        downloadUrl: { type: string }
+    AdminImageDetailResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminImageDetail' }
+    AdminImageUpdateRequest:
+      type: object
+      properties:
+        title: { type: string, nullable: true }
+        categoryId: { type: integer, format: int64, nullable: true }
+        clearCategory: { type: boolean, nullable: true }
+        visibility: { type: string, enum: [public, private], nullable: true }
+        statusAction: { type: string, enum: [publish, reject, disable, resubmit], nullable: true }
+        reason: { type: string, nullable: true }
+        addTags: { type: array, items: { type: string }, nullable: true }
+        removeTagIds: { type: array, items: { type: integer, format: int64 }, nullable: true }
+    AdminImageBatchRequest:
+      type: object
+      required: [action]
+      properties:
+        ids: { type: array, items: { type: integer, format: int64 }, nullable: true }
+        q: { type: string, nullable: true }
+        status: { type: string, nullable: true }
+        visibility: { type: string, nullable: true }
+        source: { type: string, nullable: true }
+        categoryId: { type: integer, format: int64, nullable: true }
+        tagId: { type: integer, format: int64, nullable: true }
+        untagged: { type: boolean, nullable: true }
+        uncategorized: { type: boolean, nullable: true }
+        action: { type: string, enum: [setVisibility, setCategory, addTags, removeTags, publish, reject, disable, resubmit] }
+        targetVisibility: { type: string, enum: [public, private], nullable: true }
+        targetCategoryId: { type: integer, format: int64, nullable: true }
+        clearCategory: { type: boolean, nullable: true }
+        tags: { type: array, items: { type: string }, nullable: true }
+        tagIds: { type: array, items: { type: integer, format: int64 }, nullable: true }
+        reason: { type: string, nullable: true }
+    BatchOutcome:
+      type: object
+      required: [affected, failed, failures]
+      properties:
+        affected: { type: integer }
+        failed: { type: integer }
+        failures: { type: array, items: { type: string } }
+    AdminImageBatchResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/BatchOutcome' }
+    AdminSourceStat:
+      type: object
+      required: [source, count]
+      properties:
+        source: { type: string }
+        count: { type: integer, format: int64 }
+    AdminImageStats:
+      type: object
+      required: [total, published, pending, rejected, disabled, privateCount, untagged, uncategorized, sources]
+      properties:
+        total: { type: integer, format: int64 }
+        published: { type: integer, format: int64 }
+        pending: { type: integer, format: int64 }
+        rejected: { type: integer, format: int64 }
+        disabled: { type: integer, format: int64 }
+        privateCount: { type: integer, format: int64 }
+        untagged: { type: integer, format: int64 }
+        uncategorized: { type: integer, format: int64 }
+        sources:
+          type: array
+          items: { $ref: '#/components/schemas/AdminSourceStat' }
+    AdminImageStatsResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminImageStats' }
+    AdminImageTitleSuggestion:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        categorySlug: { type: string, nullable: true }
+        theme: { type: string, nullable: true }
+        provider: { type: string, nullable: true }
+    AdminImageTitleSuggestionResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminImageTitleSuggestion' }
+    AdminTagView:
+      type: object
+      required: [id, name, type, imageCount]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        type: { type: string }
+        imageCount: { type: integer, format: int64 }
+    AdminTagListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminTagView' }
+    AdminTagUpsertRequest:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [style, subject, color, place] }
+    AdminTagResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminTagView' }
+    AdminUserView:
+      type: object
+      required: [id, role, roleName, status, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        email: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        nickname: { type: string, nullable: true }
+        role: { type: string }
+        roleName: { type: string }
+        status: { type: string }
+        createdAt: { type: string, format: date-time }
+    AdminUserListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminUserView' }
+    AdminUserUpdateRequest:
+      type: object
+      properties:
+        role: { type: string, nullable: true }
+        status: { type: string, enum: [active, disabled], nullable: true }
+        nickname: { type: string, nullable: true }
+    AdminUserResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminUserView' }
+    RoleView:
+      type: object
+      required: [code, name, description, builtIn, permissions, userCount, activeCount]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        builtIn: { type: boolean }
+        permissions: { type: array, items: { type: string }, description: 权限点 key 列表 }
+        userCount: { type: integer, format: int64 }
+        activeCount: { type: integer, format: int64 }
+    RoleListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/RoleView' }
+    RoleUpsertRequest:
+      type: object
+      required: [name]
+      properties:
+        code: { type: string, nullable: true, description: 创建时必填，更新时忽略 }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        permissions: { type: array, items: { type: string }, nullable: true }
+    RoleResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/RoleView' }
+    PermissionDefView:
+      type: object
+      required: [key, group, label, description]
+      properties:
+        key: { type: string }
+        group: { type: string }
+        label: { type: string }
+        description: { type: string }
+    PermissionDirectoryResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/PermissionDefView' }
+    StorageS3Info:
+      type: object
+      required: [configured, endpoint, region, bucket, pathStyle, accessKeyHint, accessKeyConfigured, secretKeyConfigured]
+      properties:
+        configured: { type: boolean }
+        endpoint: { type: string }
+        region: { type: string }
+        bucket: { type: string }
+        pathStyle: { type: boolean }
+        accessKeyHint: { type: string }
+        accessKeyConfigured: { type: boolean }
+        secretKeyConfigured: { type: boolean }
+    StorageS3ConfigRequest:
+      type: object
+      required: [bucket]
+      properties:
+        endpoint: { type: string, nullable: true }
+        region: { type: string, nullable: true }
+        bucket: { type: string }
+        accessKey: { type: string, nullable: true, description: 留空表示保持原值 }
+        secretKey: { type: string, nullable: true, description: 留空表示保持原值，永不回显 }
+        pathStyle: { type: boolean, nullable: true }
+    StorageProviderRequest:
+      type: object
+      required: [provider]
+      properties:
+        provider: { type: string, enum: [local, s3] }
+    StorageInventory:
+      type: object
+      required: [provider, localRoot, localObjects, localBytes, imageObjects, imageBytes, rawObjects, rawBytes, s3]
+      properties:
+        provider: { type: string }
+        localRoot: { type: string }
+        localObjects: { type: integer, format: int64 }
+        localBytes: { type: integer, format: int64 }
+        imageObjects: { type: integer, format: int64 }
+        imageBytes: { type: integer, format: int64 }
+        rawObjects: { type: integer, format: int64 }
+        rawBytes: { type: integer, format: int64 }
+        s3: { $ref: '#/components/schemas/StorageS3Info' }
+    StorageInventoryResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/StorageInventory' }
+    StorageProbeResult:
+      type: object
+      required: [reachable, objects, message]
+      properties:
+        reachable: { type: boolean }
+        objects: { type: integer, format: int64 }
+        message: { type: string }
+    StorageProbeResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/StorageProbeResult' }
+    StorageSyncRequest:
+      type: object
+      properties:
+        overwrite: { type: boolean, nullable: true }
+    StorageSyncResult:
+      type: object
+      required: [scanned, uploaded, skipped, failed, bytesUploaded, failures, elapsedMs]
+      properties:
+        scanned: { type: integer }
+        uploaded: { type: integer }
+        skipped: { type: integer }
+        failed: { type: integer }
+        bytesUploaded: { type: integer, format: int64 }
+        failures: { type: array, items: { type: string } }
+        elapsedMs: { type: integer, format: int64 }
+    StorageSyncResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/StorageSyncResult' }
+    TitleThemeAliasView:
+      type: object
+      required: [id, alias, themeKey]
+      properties:
+        id: { type: integer, format: int64 }
+        alias: { type: string }
+        themeKey: { type: string }
+    TitleThemeView:
+      type: object
+      required: [themeKey, name, standalonePercent, enabled, sort, prefixCount, suffixCount, standaloneCount, aliases]
+      properties:
+        themeKey: { type: string }
+        name: { type: string }
+        standalonePercent: { type: integer }
+        enabled: { type: boolean }
+        sort: { type: integer }
+        prefixCount: { type: integer, format: int64 }
+        suffixCount: { type: integer, format: int64 }
+        standaloneCount: { type: integer, format: int64 }
+        aliases:
+          type: array
+          items: { $ref: '#/components/schemas/TitleThemeAliasView' }
+    TitleThemeCreateRequest:
+      type: object
+      required: [themeKey, name]
+      properties:
+        themeKey: { type: string }
+        name: { type: string }
+        standalonePercent: { type: integer, nullable: true }
+        enabled: { type: boolean, nullable: true }
+        sort: { type: integer, nullable: true }
+    TitleThemeUpdateRequest:
+      type: object
+      properties:
+        name: { type: string, nullable: true }
+        standalonePercent: { type: integer, nullable: true }
+        enabled: { type: boolean, nullable: true }
+    TitleThemeListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TitleThemeView' }
+    TitleThemeResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/TitleThemeView' }
+    TitleTermView:
+      type: object
+      required: [id, themeKey, kind, term, enabled]
+      properties:
+        id: { type: integer, format: int64 }
+        themeKey: { type: string }
+        kind: { type: string, enum: [prefix, suffix, standalone] }
+        term: { type: string }
+        enabled: { type: boolean }
+    TitleTermCreateRequest:
+      type: object
+      required: [themeKey, kind, term]
+      properties:
+        themeKey: { type: string }
+        kind: { type: string, enum: [prefix, suffix, standalone] }
+        term: { type: string }
+    TitleTermUpdateRequest:
+      type: object
+      properties:
+        term: { type: string, nullable: true }
+        enabled: { type: boolean, nullable: true }
+    TitleTermListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TitleTermView' }
+    TitleTermResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/TitleTermView' }
+    TitleAliasCreateRequest:
+      type: object
+      required: [themeKey, alias]
+      properties:
+        themeKey: { type: string }
+        alias: { type: string }
+    TitleAliasResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/TitleThemeAliasView' }
+    TitlePreviewItem:
+      type: object
+      required: [title, theme]
+      properties:
+        title: { type: string }
+        theme: { type: string }
+    TitlePreviewResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TitlePreviewItem' }
+    TitleProviderInfo:
+      type: object
+      required: [active, available]
+      properties:
+        active: { type: string }
+        available:
+          type: array
+          items: { type: string }
+    TitleProviderInfoResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/TitleProviderInfo' }
+    AdminHomeHeroItem:
+      type: object
+      required: [id, title, width, height, status, visibility, imageUrl]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        author: { type: string, nullable: true }
+        width: { type: integer }
+        height: { type: integer }
+        status: { type: string }
+        visibility: { type: string }
+        imageUrl: { type: string }
+    AdminHomeHero:
+      type: object
+      required: [auto, maxSlots, items]
+      properties:
+        auto: { type: boolean }
+        maxSlots: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AdminHomeHeroItem' }
+    AdminHomeHeroResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminHomeHero' }
+    AdminHomeHeroSaveRequest:
+      type: object
+      required: [imageIds]
+      properties:
+        imageIds:
+          type: array
+          items: { type: integer, format: int64 }

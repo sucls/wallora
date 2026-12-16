@@ -1,0 +1,142 @@
+# 公开内容与文件接口
+
+C 端（portal-web）使用。**浏览、详情、文件下载无需登录**；收藏相关接口要求登录账号（游客令牌不满足）。
+接口契约以 `contracts/openapi.yaml` 为准，前端类型由 `npm run gen:api` 生成。
+
+## 1. 上架图片列表
+
+`GET /api/v1/images?category=&q=&tag=&cursor=&size=`
+
+| 参数 | 说明 |
+|---|---|
+| `category` | 分类 slug（来自 `/api/v1/categories`）；未知分类返回 `40000` |
+| `q` | 标题或作者关键词（忽略大小写模糊匹配） |
+| `tag` | 标签名称（精确匹配，如 `动漫`）；可与分类/关键词组合 |
+| `cursor` | 上一页返回的 `nextCursor`；首页不传 |
+| `size` | 页大小，1–60，默认 24 |
+
+只返回 `status='published'` 且 `visibility='public'` 的图片，按 `id` 倒序 keyset 分页。
+`category` 传一级类目 slug 时，会同时匹配其直接子分类下的图片；未知分类返回 `40000`。
+每条记录包含 `imageUrl`（6 小时有效的签名地址，见第 4 节）。
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "items": [
+      {
+        "id": 72,
+        "title": "云端之上",
+        "author": "Wallora 本地素材",
+        "width": 1200,
+        "height": 1600,
+        "ratio": 1.3333,
+        "dominantColor": "#675a61",
+        "categoryId": 6,
+        "imageUrl": "/files/images/local-ai/31171b95e1781155/original.jpg?exp=1797339558&sig=..."
+      }
+    ],
+    "nextCursor": "71",
+    "hasMore": true
+  }
+}
+```
+
+## 2. 图片详情
+
+`GET /api/v1/images/{id}`
+
+- 成功返回 `title`、`author`、`authorUrl`、`categoryId/categoryName/categorySlug`、`width/height/ratio`、
+  `dominantColor`、`license`、`licenseUrl`、`source`、`sourcePage`、`attributionRequired`、`imageUrl`、
+  `downloadUrl`（在原图签名地址后追加 `download=1`，服务端返回 `Content-Disposition: attachment`）、`tags`（`[{id, name, type}]`，可为空数组）
+- 未上架 / 非公开 / 权利不可分发统一返回 `404` + `code=42002`（不暴露资源是否存在）
+
+## 首页主视觉
+
+`GET /api/v1/home-hero`
+
+无需登录。返回首页首屏右侧展示的图片卡片数组（结构同第 1 节 item：`id, title, author, width, height, ratio, dominantColor, categoryId, imageUrl`）。
+优先按管理端「首页主视觉」配置顺序返回，只包含 `published + public` 的图片；未配置、配置图片失效或不足 3 张时，自动用最新上架的公开图片补齐（最多 3 张）。
+
+## 3. 分类
+
+`GET /api/v1/categories`
+
+返回两级分类树（类目 → 分类）及各自「已上架且公开」的图片数；父级 `imageCount` 已聚合子分类：
+
+```json
+{ "code": 0, "message": "ok", "data": [
+  {
+    "id": 7, "name": "插画与动漫", "slug": "illustration-anime",
+    "imageCount": 18, "parentId": null,
+    "children": [
+      { "id": 1, "name": "动漫", "slug": "anime", "imageCount": 14, "parentId": 7, "children": [] },
+      { "id": 5, "name": "可爱", "slug": "cute", "imageCount": 4, "parentId": 7, "children": [] }
+    ]
+  }
+] }
+```
+
+### 标签
+
+`GET /api/v1/tags`
+
+返回全部标签及各自「已上架且公开」的图片数，按 `type, name` 排序：
+
+```json
+{ "code": 0, "message": "ok", "data": [
+  { "id": 1, "name": "动漫", "type": "style", "imageCount": 14 }
+] }
+```
+
+标签类型为受控枚举：`style | subject | color | place`。公开列表按标签名称筛选（`GET /api/v1/images?tag=动漫`）。
+
+## 4. 本地存储签名文件
+
+`GET /files/{key}?exp={unix秒}&sig={hmac}&download=1`
+
+- `key` 为对象存储 key（如 `images/local-ai/<hash>/original.jpg`），由图片接口的 `imageUrl` 直接返回
+- `sig = HMAC-SHA256(key + "|" + exp, wallora.storage.sign-secret)` 的十六进制串
+- 校验失败或过期返回 `403`（`code=40300`）；`key` 含 `..` 或对象不存在返回 `404`
+- 响应带 `Content-Type`、`Content-Length`、`X-Content-Type-Options: nosniff`、`Cache-Control: private, max-age=1800`
+- `download=1` 时附加 `Content-Disposition: attachment; filename="wallora-original.jpg"`
+- 切换 OSS 后由 CDN 直连签名地址，此接口只服务本地存储实现
+
+## 5. 收藏（需登录账号）
+
+所有收藏接口需 `Authorization: Bearer <accessToken>` 且令牌主体为登录用户（`userId` 非空）；
+游客令牌或匿名访问返回 `401`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/v1/favorites/ids` | 当前用户收藏的图片 id 列表（倒序），用于列表页标记已收藏 |
+| `GET` | `/api/v1/favorites?cursor=&size=` | 收藏列表（游标为收藏记录 id），只返回仍处于上架公开状态的图片 |
+| `POST` | `/api/v1/favorites/{imageId}` | 收藏图片；幂等；图片未上架返回 `404` + `42002` |
+| `DELETE` | `/api/v1/favorites/{imageId}` | 取消收藏；幂等 |
+
+## 6. 示例
+
+```bash
+# 列表
+curl "http://localhost:8080/api/v1/images?size=2"
+
+# 详情
+curl "http://localhost:8080/api/v1/images/72"
+
+# 下载原图（沿用详情返回的 downloadUrl）
+curl -OJ "http://localhost:8080/files/images/local-ai/31171b95e1781155/original.jpg?exp=...&sig=...&download=1"
+
+# 注册并收藏
+TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"demo@example.test","password":"demo-pass-123","nickname":"demo"}' \
+  | python -c "import sys,json;print(json.load(sys.stdin)['data']['accessToken'])")
+curl -X POST http://localhost:8080/api/v1/favorites/72 -H "Authorization: Bearer $TOKEN"
+```
+
+## 7. 本地测试素材
+
+`LocalSeedRunner` 由 `wallora.dev.seed.enabled=true`（环境变量 `WALLORA_SEED_LOCAL_ENABLED`）开启，
+默认关闭。它把 `data/seed/ai` 的本地测试图导入为已上架公开图片（来源 `local-ai`、许可 `本地测试素材（AI 生成）`、
+`canRedistribute/canCommercial/canModify = true`）。仅用于本地联调，**生产禁止开启**；正式上架仍走审核流。

@@ -11,12 +11,11 @@ import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -26,7 +25,8 @@ import java.util.Optional;
  * <p>设计取舍：
  * <ul>
  *   <li>首版未接入短信/邮件通道：手机号与邮箱只做格式校验与唯一性约束，不做可达性验证；</li>
- *   <li>密码用 BCrypt 存储；登录失败统一返回「账号或密码错误」，不区分账号不存在/密码错误/已停用；</li>
+ *   <li>密码用 Argon2id 存储（标准 Spring Security Crypto + BouncyCastle）；存量 BCrypt 仍可登录，
+ *       登录成功后自动升级为 Argon2id；登录失败统一返回「账号或密码错误」，不区分账号不存在/密码错误/已停用；</li>
  *   <li>无状态 JWT：不存会话表，注销后 refresh 立即失效、access 最迟于 TTL 过期失效。</li>
  * </ul>
  */
@@ -56,7 +56,8 @@ public class AuthService {
             String deviceFp,
             String email,
             String phone,
-            String nickname
+            String nickname,
+            List<String> permissions
     ) {
     }
 
@@ -64,7 +65,8 @@ public class AuthService {
     private final DeviceRepository deviceRepository;
     private final TokenService tokenService;
     private final AuthProperties properties;
-    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final PasswordService passwordService;
+    private final RolePermissionService rolePermissionService;
 
     /** 游客登记/续期：设备指纹不存在则插入，存在则刷新活跃时间；返回匿名访问令牌。 */
     @Transactional
@@ -101,13 +103,13 @@ public class AuthService {
             throw bad("手机号已注册");
         }
         User saved = userRepository.save(
-                User.register(email, phone, passwordEncoder.encode(password), nick));
+                User.register(email, phone, passwordService.encode(password), nick));
         log.info("新用户注册: userId={}", saved.getId());
         return tokensFor(saved);
     }
 
-    /** 账号（邮箱或手机号）+ 密码登录。 */
-    @Transactional(readOnly = true)
+    /** 账号（邮箱或手机号）+ 密码登录；存量 BCrypt 哈希在登录成功后自动升级为 Argon2id。 */
+    @Transactional
     public AuthTokens login(String account, String password) {
         if (account == null || account.isBlank() || password == null || password.isEmpty()) {
             throw loginFailed();
@@ -118,8 +120,13 @@ public class AuthService {
                 : userRepository.findByPhone(key);
         User user = found.orElse(null);
         if (user == null || user.getPasswordHash() == null || !user.isActive()
-                || !passwordEncoder.matches(password, user.getPasswordHash())) {
+                || !passwordService.matches(password, user.getPasswordHash())) {
             throw loginFailed();
+        }
+        if (passwordService.needsUpgrade(user.getPasswordHash())) {
+            user.changePasswordHash(passwordService.encode(password));
+            userRepository.save(user);
+            log.info("密码哈希已升级为 Argon2id: userId={}", user.getId());
         }
         return tokensFor(user);
     }
@@ -153,10 +160,11 @@ public class AuthService {
                     .filter(User::isActive)
                     .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "账号不可用"));
             return new MeView(user.getRole(), user.getId(), principal.deviceFp(),
-                    user.getEmail(), user.getPhone(), user.getNickname());
+                    user.getEmail(), user.getPhone(), user.getNickname(),
+                    rolePermissionService.orderedPermissions(user.getRole()));
         }
         if (principal.deviceFp() != null) {
-            return new MeView(principal.role(), null, principal.deviceFp(), null, null, null);
+            return new MeView(principal.role(), null, principal.deviceFp(), null, null, null, List.of());
         }
         throw new BusinessException(ErrorCode.UNAUTHORIZED);
     }

@@ -24,19 +24,24 @@ import java.time.OffsetDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Device {
 
+    /** 主键（自增）。 */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 设备指纹（客户端生成，唯一；游客配额与防刷的计数主体）。 */
     @Column(name = "device_fp", nullable = false, unique = true, length = 64)
     private String deviceFp;
 
+    /** 绑定的登录账号 ID；游客阶段为空，登录后补记。 */
     @Column(name = "user_id")
     private Long userId;
 
+    /** 最近一次请求的客户端 IP（最长 64 字符）。 */
     @Column(name = "last_ip", length = 64)
     private String lastIp;
 
+    /** 最近活跃时间。 */
     @Column(name = "last_active_at")
     private OffsetDateTime lastActiveAt;
 

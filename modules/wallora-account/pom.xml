@@ -24,10 +24,20 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-data-jpa</artifactId>
     </dependency>
-    <!-- 只用密码哈希原语，不引入完整 Spring Security 过滤链；鉴权过滤在 apps/server 编排 -->
+    <!-- 标准密码哈希原语：Argon2id（新密码）+ BCrypt（遗留兼容校验，登录后自动升级） -->
     <dependency>
       <groupId>org.springframework.security</groupId>
       <artifactId>spring-security-crypto</artifactId>
+    </dependency>
+    <!-- Argon2id 由 BouncyCastle 提供算法实现（jdk18on 为当前维护的 JDK 8+ 版本，替代旧的 jdk15on） -->
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcprov-jdk18on</artifactId>
+    </dependency>
+    <!-- 标准 JOSE/JWT 库：HS256 签发与校验，替换手写 HMAC/Base64 拼装 -->
+    <dependency>
+      <groupId>com.nimbusds</groupId>
+      <artifactId>nimbus-jose-jwt</artifactId>
     </dependency>
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>

@@ -9,6 +9,8 @@ public interface ImageCard {
 
     String getTitle();
 
+    String getAuthor();
+
     Integer getWidth();
 
     Integer getHeight();
@@ -16,4 +18,6 @@ public interface ImageCard {
     String getDominantColor();
 
     String getOriginalKey();
+
+    Long getCategoryId();
 }
