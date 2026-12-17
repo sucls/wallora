@@ -52,7 +52,7 @@ wallora:
     provider: ${WALLORA_TITLE_PROVIDER:lexicon}
   storage:
     provider: ${WALLORA_STORAGE_PROVIDER:local}   # local | oss
-    local-root: ${WALLORA_STORAGE_ROOT:../../data}   # 相对 apps/server 运行目录，指回项目根 data/；key 自带 images/ raw/ 前缀
+    local-root: ${WALLORA_STORAGE_ROOT:./data}   # 相对 apps/server 运行目录，指回项目根 data/；key 自带 images/ raw/ 前缀
     sign-secret: ${WALLORA_SIGN_SECRET:dev-only-change-me}
     default-ttl-seconds: 900
     # S3 兼容对象存储（Cloudflare R2 / MinIO / 阿里云 OSS S3 兼容端点等）；provider=s3 时生效，
@@ -78,6 +78,9 @@ wallora:
     # 入库门槛（方案 3.3 第 9–10 条）：改这里即可，不必改代码
     min-long-side: 1200
     min-aspect-ratio: 0.85
+    # 文件大小校验（ingest 校验组件 file-size 的默认值）：
+    # min-file-bytes: 0          # 0 = 不限制最小
+    # max-file-bytes: 20971520   # 20MB，防止超大原图撑爆存储
     # ── 声明式适配器（YAML）────────────────────────────────────────────────────
     # 与 sources.config（jsonb，kebab-case 同构）等价，可并存；优先级：库内配置 > YAML > 代码 Bean。
     # 库内配置经管理接口写入后热刷新，不重启生效；密钥只写 ${ENV_NAME}，解析不到即拒绝保存。

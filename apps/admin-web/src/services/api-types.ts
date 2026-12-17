@@ -587,6 +587,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/ingest/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出全部入库校验组件（元数据 + 生效配置 + 默认值） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 校验组件列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CheckListResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ingest/checks/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改校验组件（字段缺省表示不变；params 提供时整体替换并全量校验） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateCheckRequest"];
+                };
+            };
+            responses: {
+                /** @description 已更新 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CheckResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/images": {
         parameters: {
             query?: never;
@@ -1132,7 +1216,32 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /** 删除单张图片（物理删除：关联收藏/标签/首页主视觉槽位级联清理，原图对象文件在事务提交后删除） */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 已删除 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoidResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
         options?: never;
         head?: never;
         /** 编辑单张图片（标题、分类、可见性、状态操作、标签增删） */
@@ -1177,7 +1286,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 批量操作（按 ids 或按图源/筛选条件：公开、私有、改分类、加/删标签、上架、驳回、下架、恢复待审） */
+        /** 批量操作（按 ids 或按图源/筛选条件：公开、私有、改分类、加/删标签、上架、驳回、下架、恢复待审、删除） */
         post: {
             parameters: {
                 query?: never;
@@ -1804,7 +1913,34 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** 新增账号（邮箱/手机号至少一项，密码 8–64 位，角色来自角色管理，创建后即可登录） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminUserCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description 已创建 */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminUserResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2478,6 +2614,46 @@ export interface components {
             message: string;
             data?: components["schemas"]["ItemView"][];
         };
+        CheckListResponse: {
+            code?: number;
+            message?: string;
+            data?: components["schemas"]["CheckView"][];
+        };
+        CheckResponse: {
+            code?: number;
+            message?: string;
+            data?: components["schemas"]["CheckView"];
+        };
+        CheckView: {
+            key?: string;
+            name?: string;
+            description?: string;
+            mandatory?: boolean;
+            enabled?: boolean;
+            params?: {
+                [key: string]: unknown;
+            };
+            defaults?: {
+                [key: string]: unknown;
+            };
+            paramDefs?: components["schemas"]["CheckParamDef"][];
+            /** Format: date-time */
+            updatedAt?: string | null;
+        };
+        CheckParamDef: {
+            name?: string;
+            /** @enum {string} */
+            type?: "int" | "long" | "double";
+            defaultValue?: number;
+            min?: number | null;
+            max?: number | null;
+        };
+        UpdateCheckRequest: {
+            enabled?: boolean;
+            params?: {
+                [key: string]: unknown;
+            };
+        };
         ImageCardView: {
             /** Format: int64 */
             id: number;
@@ -2758,7 +2934,7 @@ export interface components {
             untagged?: boolean | null;
             uncategorized?: boolean | null;
             /** @enum {string} */
-            action: "setVisibility" | "setCategory" | "addTags" | "removeTags" | "publish" | "reject" | "disable" | "resubmit";
+            action: "setVisibility" | "setCategory" | "addTags" | "removeTags" | "publish" | "reject" | "disable" | "resubmit" | "delete";
             /** @enum {string|null} */
             targetVisibility?: "public" | "private" | null;
             /** Format: int64 */
@@ -2857,6 +3033,14 @@ export interface components {
             code: number;
             message: string;
             data?: components["schemas"]["AdminUserView"][];
+        };
+        AdminUserCreateRequest: {
+            email?: string | null;
+            phone?: string | null;
+            password: string;
+            nickname?: string | null;
+            /** @description 角色编码，缺省 user */
+            role?: string | null;
         };
         AdminUserUpdateRequest: {
             role?: string | null;

@@ -7,6 +7,7 @@ import {
   CloseCircleOutlined,
   CloudUploadOutlined,
   ClockCircleOutlined,
+  DeleteOutlined,
   EditOutlined,
   EyeOutlined,
   FolderOutlined,
@@ -45,6 +46,7 @@ import PageHeader from '../../components/PageHeader';
 import { listCategories, type AdminCategory } from '../../services/categories';
 import {
   batchImages,
+  deleteImage,
   getImage,
   getImageStats,
   listImages,
@@ -94,7 +96,7 @@ interface BatchActionButtonProps {
   actionKey: string;
   icon: ReactNode;
   children: ReactNode;
-  tone?: 'positive' | 'warning' | 'soft';
+  tone?: 'positive' | 'warning' | 'soft' | 'danger';
   busy: boolean;
   active: string | null;
   onRun: () => void;
@@ -151,12 +153,13 @@ function useCategoryOptions(categories: AdminCategory[]) {
 interface DetailProps {
   imageId: number | null;
   onClose: () => void;
+  onDeleted: (id: number) => void;
   categories: AdminCategory[];
   tags: AdminTagView[];
 }
 
-function ImageDetailDrawer({ imageId, onClose, categories, tags }: DetailProps) {
-  const { message } = App.useApp();
+function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: DetailProps) {
+  const { message, modal } = App.useApp();
   const queryClient = useQueryClient();
   const categoryOptions = useCategoryOptions(categories);
   const [titleDraft, setTitleDraft] = useState('');
@@ -198,6 +201,27 @@ function ImageDetailDrawer({ imageId, onClose, categories, tags }: DetailProps) 
   };
   const patchBusy = (key: string) => patchMutation.isPending && activePatch === key;
   const patchIdle = patchMutation.isPending;
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteImage(imageId as number),
+    onSuccess: () => {
+      message.success('图片已删除');
+      onDeleted(imageId as number);
+    },
+    onError: (error) => message.error(errorMessage(error, '删除失败')),
+  });
+
+  const confirmDelete = () => {
+    if (!detail) return;
+    modal.confirm({
+      title: `删除图片「${detail.title}」？`,
+      content: '删除后不可恢复：图片记录与原图文件将被移除，关联的收藏、标签与首页主视觉槽位会一并清理。',
+      okText: '确认删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: () => deleteMutation.mutateAsync(),
+    });
+  };
 
   const tagOptions = useMemo(
     () =>
@@ -244,6 +268,18 @@ function ImageDetailDrawer({ imageId, onClose, categories, tags }: DetailProps) 
         ) : (
           '图片详情'
         )
+      }
+      extra={
+        detail ? (
+          <Button
+            danger
+            icon={<DeleteOutlined />}
+            loading={deleteMutation.isPending}
+            onClick={confirmDelete}
+          >
+            删除图片
+          </Button>
+        ) : null
       }
       styles={{ body: { paddingTop: 16 } }}
     >
@@ -724,6 +760,18 @@ export default function ImagesPage() {
     batchMutation.mutate({ ...payload, ids: selectedIdsArray });
   };
 
+  const confirmBatchDelete = () => {
+    if (selectedIdsArray.length === 0 || batchMutation.isPending) return;
+    modal.confirm({
+      title: `删除所选 ${selectedIdsArray.length} 张图片？`,
+      content: '删除后不可恢复：图片记录与原图文件将被移除，关联的收藏、标签与首页主视觉槽位会一并清理。',
+      okText: '确认删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: () => runAction('delete', { action: 'delete' }),
+    });
+  };
+
   // 批量动作互斥：同一次只能执行一个动作，执行中整组禁用，当前动作高亮
   const runAction = (key: string, payload: Omit<AdminImageBatchRequest, 'ids'>) => {
     if (selectedIdsArray.length === 0 || batchMutation.isPending) return;
@@ -1071,6 +1119,24 @@ export default function ImagesPage() {
                   </BatchActionButton>
                 </div>
               </div>
+
+              <span className="batch-divider" aria-hidden="true" />
+
+              <div className="batch-action-group">
+                <span className="batch-group-label">危险</span>
+                <div className="batch-btn-group" role="group" aria-label="批量删除操作">
+                  <BatchActionButton
+                    actionKey="delete"
+                    tone="danger"
+                    icon={<DeleteOutlined />}
+                    busy={batchMutation.isPending}
+                    active={activeAction}
+                    onRun={confirmBatchDelete}
+                  >
+                    删除
+                  </BatchActionButton>
+                </div>
+              </div>
             </div>
           ) : null}
 
@@ -1221,6 +1287,10 @@ export default function ImagesPage() {
       <ImageDetailDrawer
         imageId={detailId}
         onClose={() => setDetailId(null)}
+        onDeleted={() => {
+          setDetailId(null);
+          refreshAll();
+        }}
         categories={categories}
         tags={tags}
       />

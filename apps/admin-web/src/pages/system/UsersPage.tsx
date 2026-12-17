@@ -1,4 +1,4 @@
-import { EditOutlined, ReloadOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
+import { EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -24,9 +24,11 @@ import PageHeader from '../../components/PageHeader';
 import { useTableScrollY } from '../../hooks/useTableScrollY';
 import { fetchMe } from '../../services/auth';
 import {
+  createUser,
   listRoles,
   listUsers,
   updateUser,
+  type AdminUserCreateRequest,
   type AdminUserUpdateRequest,
   type AdminUserView,
 } from '../../services/users';
@@ -38,6 +40,14 @@ interface UserEditValues {
   status: 'active' | 'disabled';
 }
 
+interface UserCreateValues {
+  email?: string;
+  phone?: string;
+  nickname?: string;
+  password: string;
+  role: string;
+}
+
 export default function UsersPage() {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
@@ -46,7 +56,9 @@ export default function UsersPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled'>('all');
   const [editOpen, setEditOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<AdminUserView | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [form] = Form.useForm<UserEditValues>();
+  const [createForm] = Form.useForm<UserCreateValues>();
   const { ref, y } = useTableScrollY(168);
 
   const meQuery = useQuery({ queryKey: ['me'], queryFn: fetchMe });
@@ -81,6 +93,40 @@ export default function UsersPage() {
     },
     onError: (error) => message.error(errorMessage(error)),
   });
+
+  const createMutation = useMutation({
+    mutationFn: (body: AdminUserCreateRequest) => createUser(body),
+    onSuccess: (user) => {
+      message.success(`已创建账号 ${user.nickname || user.email || user.phone || `#${user.id}`}`);
+      setCreateOpen(false);
+      createForm.resetFields();
+      invalidate();
+    },
+    onError: (error) => message.error(errorMessage(error, '创建失败')),
+  });
+
+  const openCreate = () => {
+    createForm.resetFields();
+    createForm.setFieldsValue({ role: 'user' });
+    setCreateOpen(true);
+  };
+
+  const submitCreate = async () => {
+    const values = await createForm.validateFields();
+    const email = values.email?.trim() || undefined;
+    const phone = values.phone?.trim() || undefined;
+    if (!email && !phone) {
+      message.warning('邮箱或手机号至少填写一个');
+      return;
+    }
+    createMutation.mutate({
+      email,
+      phone,
+      nickname: values.nickname?.trim() || undefined,
+      password: values.password,
+      role: values.role,
+    });
+  };
 
   const meId = meQuery.data?.userId ?? null;
   const users = usersQuery.data ?? [];
@@ -237,15 +283,20 @@ export default function UsersPage() {
       <PageHeader
         title="用户管理"
         titleId="users-title"
-        description="查看已注册账号并编辑昵称、角色与启用状态；角色来自「角色管理」的自定义与内置角色。系统始终至少保留一个启用中的管理员，且不能修改自己的角色与状态，避免误操作锁死后台。"
+        description="查看、新增与编辑账号（昵称、角色、启用状态）；角色来自「角色管理」的自定义与内置角色。新增账号可指定邮箱/手机号、密码与角色，创建后即可登录。系统始终至少保留一个启用中的管理员，且不能修改自己的角色与状态，避免误操作锁死后台。"
         extra={
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => void usersQuery.refetch()}
-            loading={usersQuery.isFetching && !usersQuery.isPending}
-          >
-            刷新
-          </Button>
+          <Space>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() => void usersQuery.refetch()}
+              loading={usersQuery.isFetching && !usersQuery.isPending}
+            >
+              刷新
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              新增用户
+            </Button>
+          </Space>
         }
       />
 
@@ -365,6 +416,67 @@ export default function UsersPage() {
               登录账号：{editingUser?.email ?? ''} {editingUser?.phone ?? ''}（账号标识不可在此修改）
             </Typography.Paragraph>
           ) : null}
+        </Form>
+      </Drawer>
+
+      <Drawer
+        title="新增用户"
+        size={440}
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        extra={
+          <Space>
+            <Button onClick={() => setCreateOpen(false)}>取消</Button>
+            <Button
+              type="primary"
+              loading={createMutation.isPending}
+              onClick={() => void submitCreate()}
+            >
+              创建
+            </Button>
+          </Space>
+        }
+      >
+        <Form form={createForm} layout="vertical" requiredMark initialValues={{ role: 'user' }}>
+          <Form.Item
+            name="email"
+            label="邮箱"
+            rules={[{ type: 'email', message: '邮箱格式不正确' }]}
+          >
+            <Input placeholder="name@example.com（与手机号至少填一项）" autoComplete="off" />
+          </Form.Item>
+          <Form.Item
+            name="phone"
+            label="手机号"
+            rules={[{ pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确' }]}
+          >
+            <Input placeholder="11 位手机号（与邮箱至少填一项）" autoComplete="off" />
+          </Form.Item>
+          <Form.Item name="nickname" label="昵称" rules={[{ max: 64, message: '最多 64 个字符' }]}>
+            <Input placeholder="留空则默认用邮箱前缀 / 手机尾号" />
+          </Form.Item>
+          <Form.Item
+            name="password"
+            label="登录密码"
+            rules={[
+              { required: true, message: '请输入密码' },
+              { min: 8, message: '密码至少 8 位' },
+              { max: 64, message: '密码最多 64 位' },
+            ]}
+          >
+            <Input.Password placeholder="8–64 位" autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item
+            name="role"
+            label="角色"
+            tooltip="角色决定可访问的管理端接口与页面"
+            rules={[{ required: true, message: '请选择角色' }]}
+          >
+            <Select options={roleOptions} loading={rolesQuery.isPending} />
+          </Form.Item>
+          <Typography.Paragraph type="secondary" style={{ fontSize: 12.5 }}>
+            创建后账号立即生效并可直接登录（状态「正常」），可在列表中停用或调整角色；密码由服务端以 Argon2id 加密存储。
+          </Typography.Paragraph>
         </Form>
       </Drawer>
     </div>

@@ -307,6 +307,50 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
+  /api/admin/ingest/checks:
+    get:
+      tags: [admin-ingest]
+      summary: 列出全部入库校验组件（元数据 + 生效配置 + 默认值）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 校验组件列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckListResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /api/admin/ingest/checks/{key}:
+    put:
+      tags: [admin-ingest]
+      summary: 修改校验组件（字段缺省表示不变；params 提供时整体替换并全量校验）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCheckRequest' }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
   /api/v1/images:
     get:
       tags: [content]
@@ -578,10 +622,25 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin-images]
+      summary: 删除单张图片（物理删除：关联收藏/标签/首页主视觉槽位级联清理，原图对象文件在事务提交后删除）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoidResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/admin/images/batch:
     post:
       tags: [admin-images]
-      summary: 批量操作（按 ids 或按图源/筛选条件：公开、私有、改分类、加/删标签、上架、驳回、下架、恢复待审）
+      summary: 批量操作（按 ids 或按图源/筛选条件：公开、私有、改分类、加/删标签、上架、驳回、下架、恢复待审、删除）
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -877,6 +936,24 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminUserListResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin-users]
+      summary: 新增账号（邮箱/手机号至少一项，密码 8–64 位，角色来自角色管理，创建后即可登录）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminUserCreateRequest' }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserResponse' }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
   /api/admin/users/{id}:
@@ -1314,6 +1391,43 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/ItemView' }
+    CheckListResponse:
+      type: object
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { type: array, items: { $ref: '#/components/schemas/CheckView' } }
+    CheckResponse:
+      type: object
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/CheckView' }
+    CheckView:
+      type: object
+      properties:
+        key: { type: string }
+        name: { type: string }
+        description: { type: string }
+        mandatory: { type: boolean }
+        enabled: { type: boolean }
+        params: { type: object, additionalProperties: true }
+        defaults: { type: object, additionalProperties: true }
+        paramDefs: { type: array, items: { $ref: '#/components/schemas/CheckParamDef' } }
+        updatedAt: { type: string, format: date-time, nullable: true }
+    CheckParamDef:
+      type: object
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [int, long, double] }
+        defaultValue: { type: number }
+        min: { type: number, nullable: true }
+        max: { type: number, nullable: true }
+    UpdateCheckRequest:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        params: { type: object, additionalProperties: true }
     ImageCardView:
       type: object
       required: [id, title, width, height, ratio, imageUrl]
@@ -1636,7 +1750,7 @@ components:
         tagId: { type: integer, format: int64, nullable: true }
         untagged: { type: boolean, nullable: true }
         uncategorized: { type: boolean, nullable: true }
-        action: { type: string, enum: [setVisibility, setCategory, addTags, removeTags, publish, reject, disable, resubmit] }
+        action: { type: string, enum: [setVisibility, setCategory, addTags, removeTags, publish, reject, disable, resubmit, delete] }
         targetVisibility: { type: string, enum: [public, private], nullable: true }
         targetCategoryId: { type: integer, format: int64, nullable: true }
         clearCategory: { type: boolean, nullable: true }
@@ -1751,6 +1865,15 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/AdminUserView' }
+    AdminUserCreateRequest:
+      type: object
+      required: [password]
+      properties:
+        email: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        password: { type: string }
+        nickname: { type: string, nullable: true }
+        role: { type: string, nullable: true, description: 角色编码，缺省 user }
     AdminUserUpdateRequest:
       type: object
       properties:

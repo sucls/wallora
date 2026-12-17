@@ -10,6 +10,8 @@ import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.ImageRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.OffsetDateTime;
@@ -25,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +36,7 @@ class AdminImageServiceTest {
     private ImageRepository imageRepository;
     private CategoryRepository categoryRepository;
     private TagService tagService;
+    private ApplicationEventPublisher events;
     private AdminImageService service;
 
     @BeforeEach
@@ -40,7 +44,8 @@ class AdminImageServiceTest {
         imageRepository = mock(ImageRepository.class);
         categoryRepository = mock(CategoryRepository.class);
         tagService = mock(TagService.class);
-        service = new AdminImageService(imageRepository, categoryRepository, tagService);
+        events = mock(ApplicationEventPublisher.class);
+        service = new AdminImageService(imageRepository, categoryRepository, tagService, events);
     }
 
     private static Image image(long id, String title, Map<String, Object> rights) {
@@ -274,5 +279,48 @@ class AdminImageServiceTest {
         when(row.getGroupKey()).thenReturn(key);
         when(row.getCount()).thenReturn(count);
         return row;
+    }
+
+    @Test
+    void deleteRemovesImageAndPublishesEvent() {
+        Image img = image(9L, "待删除", publicRights());
+        when(imageRepository.findById(9L)).thenReturn(Optional.of(img));
+
+        service.delete(9L, 7L);
+
+        verify(imageRepository).delete(img);
+        ArgumentCaptor<ImageDeletedEvent> captor = ArgumentCaptor.forClass(ImageDeletedEvent.class);
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue().imageId()).isEqualTo(9L);
+        assertThat(captor.getValue().originalKey()).isEqualTo("images/stub/9/original.jpg");
+    }
+
+    @Test
+    void deleteMissingImageThrowsNotFound() {
+        when(imageRepository.findById(404L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(404L, 7L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("图片不存在");
+        verify(imageRepository, never()).delete(any(Image.class));
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void batchDeleteRemovesEachImageAndPublishesEvents() {
+        Image first = image(1L, "A", publicRights());
+        Image second = image(2L, "B", publicRights());
+        when(imageRepository.findById(1L)).thenReturn(Optional.of(first));
+        when(imageRepository.findById(2L)).thenReturn(Optional.of(second));
+
+        AdminImageService.BatchOutcome outcome = service.batch(7L, new AdminImageService.AdminImageBatch(
+                List.of(1L, 2L), null, null, null, null, null, null, null, null,
+                "delete", null, null, null, null, null, null));
+
+        assertThat(outcome.affected()).isEqualTo(2);
+        assertThat(outcome.failed()).isZero();
+        verify(imageRepository).delete(first);
+        verify(imageRepository).delete(second);
+        verify(events, times(2)).publishEvent(any(ImageDeletedEvent.class));
     }
 }

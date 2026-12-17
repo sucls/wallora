@@ -3,6 +3,7 @@ import { request } from './http';
 
 export type AdminUserView = components['schemas']['AdminUserView'];
 export type AdminUserUpdateRequest = components['schemas']['AdminUserUpdateRequest'];
+export type AdminUserCreateRequest = components['schemas']['AdminUserCreateRequest'];
 export type RoleView = components['schemas']['RoleView'];
 export type RoleUpsertRequest = components['schemas']['RoleUpsertRequest'];
 export type PermissionDefView = components['schemas']['PermissionDefView'];
@@ -24,6 +25,13 @@ export async function listUsers(params: {
   if (params.status) search.set('status', params.status);
   const qs = search.toString();
   return request<AdminUserView[]>(`/api/admin/users${qs ? `?${qs}` : ''}`);
+}
+
+export async function createUser(body: AdminUserCreateRequest): Promise<AdminUserView> {
+  return request<AdminUserView>('/api/admin/users', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export async function updateUser(id: number, body: AdminUserUpdateRequest): Promise<AdminUserView> {

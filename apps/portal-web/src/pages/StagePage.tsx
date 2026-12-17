@@ -6,7 +6,7 @@ import { ImageOff, LoaderCircle, Pause, Play, Shuffle, Sparkles } from 'lucide-r
 import { useLightbox } from '../context/LightboxContext';
 import { SCENES } from '../features/stage/scenes';
 import { prefersReducedMotion, seededShuffle } from '../features/stage/scenes/shared';
-import { fetchImages } from '../services/content';
+import { fetchImages, type ImageCard } from '../services/content';
 import './stage.css';
 
 const TOUR_INTERVAL_MS = 15000;
@@ -27,13 +27,23 @@ export default function StagePage() {
   );
   const scene = SCENES[activeIndex];
 
+  // 拉取全部已上架图片，秀场不做截断；keyset 分页逐页取尽（600 张上限防误配）
   const imagesQuery = useQuery({
     queryKey: ['stage-images'],
-    queryFn: () => fetchImages({ size: 48 }),
+    queryFn: async () => {
+      const all: ImageCard[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await fetchImages({ size: 60, cursor });
+        all.push(...page.items);
+        cursor = page.hasMore && page.nextCursor ? page.nextCursor : undefined;
+      } while (cursor && all.length < 600);
+      return all;
+    },
     staleTime: 5 * 60_000,
   });
 
-  const pool = useMemo(() => seededShuffle(imagesQuery.data?.items ?? [], seed), [imagesQuery.data, seed]);
+  const pool = useMemo(() => seededShuffle(imagesQuery.data ?? [], seed), [imagesQuery.data, seed]);
 
   const selectScene = useCallback(
     (index: number) => {

@@ -141,6 +141,51 @@
 
 修改 `config` 时必须是完整合法配置；保存成功后适配器注册表立即刷新，无需重启。
 
+## 入库校验组件
+
+### `GET /api/admin/ingest/checks`
+
+返回全部校验组件：元数据（key/名称/描述/是否 mandatory/参数定义）+ 当前生效值（enabled/params）+ 默认值（defaults）。
+
+```json
+{
+  "code": 0,
+  "data": [
+    {
+      "key": "min-long-side",
+      "name": "最小长边",
+      "description": "长边低于阈值拒绝入库；做 1080p 派生建议 ≥ 1200",
+      "mandatory": false,
+      "enabled": true,
+      "params": { "min-long-side": 1200 },
+      "defaults": { "min-long-side": 1200 },
+      "paramDefs": [
+        { "name": "min-long-side", "type": "int", "defaultValue": 1200, "min": 1, "max": null }
+      ],
+      "updatedAt": null
+    }
+  ]
+}
+```
+
+- 组件清单（v1）：`rights-present`（权利位检查）、`dimensions-valid`（尺寸合法性）为入库前置条件，mandatory=true 不可停用；`min-long-side`、`min-aspect-ratio`、`file-size` 可停用、可配参数。
+- 生效优先级：库内 `ingest_check_configs` 行 > 组件默认值（绑定 yml `wallora.ingest.*`）。
+
+### `PUT /api/admin/ingest/checks/{key}`
+
+```json
+{ "enabled": false }
+```
+
+```json
+{ "params": { "min-long-side": 960, "min-aspect-ratio": 0.8 } }
+```
+
+- 字段为 `null`（缺省）表示保持不变；`params` 一旦提供即**整体替换**：必须是该组件全部定义参数的完整合法集合，类型/范围/缺参都会 400 且不落库。
+- 只传 `enabled`（行内开关场景）不触发参数校验。
+- mandatory 组件传 `enabled=false` → 400。未知 key → 400。
+- 保存后立即生效，无需重启。
+
 ## 采集
 
 ### `POST /api/admin/ingest/runs`

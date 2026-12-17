@@ -8,6 +8,8 @@ import com.cycads.app.wallora.content.domain.ImageVisibility;
 import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.ImageRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,7 @@ import java.util.Set;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AdminImageService {
 
     private static final int DEFAULT_PAGE_SIZE = 24;
@@ -65,6 +68,7 @@ public class AdminImageService {
     private final ImageRepository imageRepository;
     private final CategoryRepository categoryRepository;
     private final TagService tagService;
+    private final ApplicationEventPublisher events;
 
     // ── 查询 ──────────────────────────────────────────────────────────────────
 
@@ -195,6 +199,11 @@ public class AdminImageService {
         for (Long id : ids) {
             try {
                 Image image = requireImage(id);
+                if ("delete".equals(action)) {
+                    deleteImage(image, actorId);
+                    affected++;
+                    continue;
+                }
                 applyBatchAction(image, actorId, action, command, targetVisibility, targetCategoryId);
                 imageRepository.save(image);
                 applyBatchTags(image.getId(), action, command);
@@ -206,6 +215,20 @@ public class AdminImageService {
             }
         }
         return new BatchOutcome(affected, ids.size() - affected, List.copyOf(failures));
+    }
+
+    /** 物理删除单张图片：关联行由数据库外键级联清理，原图对象文件由接入层在事务提交后删除。 */
+    @Transactional
+    public void delete(Long id, Long actorId) {
+        Image image = requireImage(id);
+        deleteImage(image, actorId);
+    }
+
+    private void deleteImage(Image image, Long actorId) {
+        String originalKey = image.getOriginalKey();
+        imageRepository.delete(image);
+        events.publishEvent(new ImageDeletedEvent(image.getId(), originalKey));
+        log.info("图片已删除: imageId={}, actorId={}, originalKey={}", image.getId(), actorId, originalKey);
     }
 
     // ── 内部：写入辅助 ──────────────────────────────────────────────────────────
@@ -317,7 +340,7 @@ public class AdminImageService {
     private String requireBatchAction(String raw) {
         String action = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
         if (!Set.of("setvisibility", "setcategory", "addtags", "removetags",
-                "publish", "reject", "disable", "resubmit").contains(action)) {
+                "publish", "reject", "disable", "resubmit", "delete").contains(action)) {
             throw bad("不支持的批量操作: " + raw);
         }
         return action;

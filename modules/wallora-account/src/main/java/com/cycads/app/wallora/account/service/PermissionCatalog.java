@@ -25,6 +25,7 @@ public final class PermissionCatalog {
             new Def("title-lexicon:manage", "内容运营", "命名词库", "维护命名主题、词条、别名与预览取名"),
             new Def("home:manage", "内容运营", "首页主视觉", "配置门户首页首屏右侧展示的 3 张图片"),
             new Def("sources:manage", "采集任务", "图源管理", "新增/修改/启停声明式图源配置"),
+            new Def("ingest:checks-manage", "采集任务", "校验组件", "配置入库校验组件的启停与参数"),
             new Def("ingest:read", "采集任务", "查看采集任务", "查看采集批次、日志与条目明细"),
             new Def("ingest:run", "采集任务", "发起采集", "手工触发采集批次"),
             new Def("users:manage", "系统管理", "用户管理", "查看账号、修改昵称、角色与启用状态"),

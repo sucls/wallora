@@ -105,6 +105,10 @@
 - 分类：只能归入启用的二级分类；`clearCategory:true` 清空为未分类；
 - 打标：`"type:name"`（type ∈ `style|subject|color|place`，省略类型默认 `subject`），标签不存在时自动创建，来源记为 `manual`。
 
+### `DELETE /api/admin/images/{id}`（`images:write`）
+
+物理删除单张图片。关联数据由数据库外键处理：`image_tags` / `favorites` / `collection_items` / `image_files` / `review_logs` / `home_hero_slots` 级联删除，`collections.cover_image_id` / `download_logs.image_id` / `analytics_events.image_id` 置空（V12 迁移）。原图对象文件由接入层在事务提交后通过存储服务删除（本地磁盘或 S3 兼容对象存储），失败仅记录告警。删除后图片不可恢复，再次访问返回 `404`。
+
 ### `POST /api/admin/images/batch`
 
 按 ID 或按筛选条件批量执行。`ids` 优先；未传 `ids` 时使用 `source / q / status / visibility / categoryId / tagId / untagged / uncategorized` 过滤（最多 5000 张）。
@@ -123,7 +127,7 @@
 }
 ```
 
-`action` 支持：`setVisibility`、`setCategory`、`addTags`、`removeTags`、`publish`、`reject`、`disable`、`resubmit`。
+`action` 支持：`setVisibility`、`setCategory`、`addTags`、`removeTags`、`publish`、`reject`、`disable`、`resubmit`、`delete`（物理删除所选或筛选出的图片，同样清理关联与原图对象文件）。
 
 返回 `{ affected, failed, failures[] }`：逐条容错，单个失败不中断整批（例如受限权利素材设为公开会进入 `failures`，最多返回 20 条明细）。
 

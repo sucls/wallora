@@ -58,6 +58,10 @@ export async function updateImage(
   });
 }
 
+export async function deleteImage(id: number): Promise<void> {
+  await request<null>(`/api/admin/images/${id}`, { method: 'DELETE' });
+}
+
 export async function batchImages(body: AdminImageBatchRequest): Promise<BatchOutcome> {
   return request<BatchOutcome>('/api/admin/images/batch', {
     method: 'POST',

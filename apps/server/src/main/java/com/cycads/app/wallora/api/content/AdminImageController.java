@@ -8,6 +8,7 @@ import com.cycads.app.wallora.content.service.ImageTagInfo;
 import com.cycads.app.wallora.content.service.TitleSuggestionService;
 import com.cycads.app.wallora.storage.StorageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -177,6 +178,14 @@ public class AdminImageController {
                                                @RequestBody ImageUpdateRequest request) {
         Long actorId = AuthContext.requireUserId();
         return ApiResponse.ok(toDetailView(adminImageService.update(id, actorId, request.toCommand())));
+    }
+
+    @DeleteMapping("/{id}")
+    @RequirePermission("images:write")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        Long actorId = AuthContext.requireUserId();
+        adminImageService.delete(id, actorId);
+        return ApiResponse.ok(null);
     }
 
     @PostMapping("/batch")

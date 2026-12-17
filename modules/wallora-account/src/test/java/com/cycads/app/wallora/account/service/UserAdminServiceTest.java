@@ -26,13 +26,15 @@ class UserAdminServiceTest {
 
     private UserRepository userRepository;
     private RoleRepository roleRepository;
+    private PasswordService passwordService;
     private UserAdminService service;
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
         roleRepository = mock(RoleRepository.class);
-        service = new UserAdminService(userRepository, roleRepository);
+        passwordService = mock(PasswordService.class);
+        service = new UserAdminService(userRepository, roleRepository, passwordService);
     }
 
     private static User user(long id, String email, String role, String nickname) {
@@ -232,5 +234,69 @@ class UserAdminServiceTest {
         assertThat(PermissionCatalog.isValid("nope")).isFalse();
         Set<String> input = new LinkedHashSet<>(List.of("z", "storage:manage", "images:read"));
         assertThat(RolePermissionService.ordered(input)).containsExactly("images:read", "storage:manage", "z");
+    }
+
+    @Test
+    void createAddsUserWithEncodedPasswordAndDefaultNickname() {
+        stubBuiltInRoles();
+        when(roleRepository.existsById("user")).thenReturn(true);
+        when(userRepository.findByEmail("new@example.test")).thenReturn(Optional.empty());
+        when(passwordService.encode("secret-123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User saved = inv.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 42L);
+            return saved;
+        });
+
+        UserAdminService.AdminUserView created = service.create(new UserAdminService.UserCreateCommand(
+                "New@Example.test", null, "secret-123", null, null));
+
+        assertThat(created.id()).isEqualTo(42L);
+        assertThat(created.email()).isEqualTo("new@example.test");
+        assertThat(created.nickname()).isEqualTo("new");
+        assertThat(created.role()).isEqualTo("user");
+        assertThat(created.roleName()).isEqualTo("普通用户");
+        assertThat(created.status()).isEqualTo("active");
+        verify(passwordService).encode("secret-123");
+    }
+
+    @Test
+    void createWithPhoneAndCustomRole() {
+        stubBuiltInRoles();
+        when(roleRepository.existsById("editor")).thenReturn(true);
+        when(userRepository.findByPhone("13800000000")).thenReturn(Optional.empty());
+        when(passwordService.encode("secret-123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User saved = inv.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 43L);
+            return saved;
+        });
+
+        UserAdminService.AdminUserView created = service.create(new UserAdminService.UserCreateCommand(
+                null, "13800000000", "secret-123", "小编", "editor"));
+
+        assertThat(created.phone()).isEqualTo("13800000000");
+        assertThat(created.role()).isEqualTo("editor");
+        assertThat(created.nickname()).isEqualTo("小编");
+    }
+
+    @Test
+    void createValidatesIdentityPasswordRoleAndDuplicates() {
+        stubBuiltInRoles();
+        when(roleRepository.existsById("ghost")).thenReturn(false);
+        when(userRepository.findByEmail("dup@example.test"))
+                .thenReturn(Optional.of(user(1L, "dup@example.test", "user", "已存在")));
+
+        assertThatThrownBy(() -> service.create(new UserAdminService.UserCreateCommand(
+                null, null, "secret-123", null, "user"))).hasMessageContaining("至少填写一个");
+        assertThatThrownBy(() -> service.create(new UserAdminService.UserCreateCommand(
+                "ok@example.test", null, "short", null, "user"))).hasMessageContaining("密码长度");
+        assertThatThrownBy(() -> service.create(new UserAdminService.UserCreateCommand(
+                "bad-email", null, "secret-123", null, "user"))).hasMessageContaining("邮箱格式");
+        assertThatThrownBy(() -> service.create(new UserAdminService.UserCreateCommand(
+                "dup@example.test", null, "secret-123", null, "user"))).hasMessageContaining("邮箱已注册");
+        assertThatThrownBy(() -> service.create(new UserAdminService.UserCreateCommand(
+                "ok@example.test", null, "secret-123", null, "ghost"))).hasMessageContaining("角色不存在");
+        verify(userRepository, never()).save(any(User.class));
     }
 }

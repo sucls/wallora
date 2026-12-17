@@ -41,6 +41,7 @@ const ORDERED_ROUTES: { path: string; permissions: string[] }[] = [
   { path: '/content/title-lexicon', permissions: ['title-lexicon:manage'] },
   { path: '/ingest/sources', permissions: ['sources:manage'] },
   { path: '/ingest/batches', permissions: ['ingest:read', 'ingest:run'] },
+  { path: '/ingest/checks', permissions: ['ingest:checks-manage'] },
   { path: '/system/users', permissions: ['users:manage'] },
   { path: '/system/roles', permissions: ['roles:manage'] },
   { path: '/system/storage', permissions: ['storage:manage'] },

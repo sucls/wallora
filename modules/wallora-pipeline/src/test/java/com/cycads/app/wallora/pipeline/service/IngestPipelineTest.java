@@ -22,8 +22,10 @@ import com.cycads.app.wallora.pipeline.domain.IngestBatch;
 import com.cycads.app.wallora.pipeline.domain.IngestItem;
 import com.cycads.app.wallora.pipeline.domain.SourceEntity;
 import com.cycads.app.wallora.pipeline.query.IngestBatchRepository;
+import com.cycads.app.wallora.pipeline.query.IngestCheckConfigRepository;
 import com.cycads.app.wallora.pipeline.query.IngestItemRepository;
 import com.cycads.app.wallora.pipeline.query.SourceRepository;
+import com.cycads.app.wallora.pipeline.service.checks.IngestCheckRegistry;
 import com.cycads.app.wallora.pipeline.service.mapping.ImageDraftMapper;
 import com.cycads.app.wallora.storage.StorageService;
 import org.mapstruct.factory.Mappers;
@@ -104,8 +106,20 @@ class IngestPipelineTest {
         when(storageService.put(anyString(), any(), anyString())).thenAnswer(inv -> inv.getArgument(0));
 
         ImageDraftMapper mapper = Mappers.getMapper(ImageDraftMapper.class);
+        IngestProperties properties = new IngestProperties(1200, 0.85, 0, 20971520);
+        IngestCheckRegistry checkRegistry = new IngestCheckRegistry(List.of(
+                new com.cycads.app.wallora.pipeline.service.checks.RightsPresentCheck(),
+                new com.cycads.app.wallora.pipeline.service.checks.DimensionsValidCheck(),
+                new com.cycads.app.wallora.pipeline.service.checks.MinLongSideCheck(properties),
+                new com.cycads.app.wallora.pipeline.service.checks.MinAspectRatioCheck(properties),
+                new com.cycads.app.wallora.pipeline.service.checks.FileSizeCheck(properties)));
+        IngestCheckConfigRepository checkConfigRepository = mock(IngestCheckConfigRepository.class);
+        when(checkConfigRepository.findAll()).thenReturn(List.of());
+        IngestCheckConfigService checkConfigService =
+                new IngestCheckConfigService(checkConfigRepository, checkRegistry);
         pipeline = new IngestPipeline(registry, sourceRepository, batchRepository, itemRepository,
-                imageRepository, storageService, new IngestProperties(1200, 0.85), mapper, tagService, categoryService);
+                imageRepository, storageService, properties, mapper, tagService, categoryService,
+                checkRegistry, checkConfigService);
     }
 
     @Test

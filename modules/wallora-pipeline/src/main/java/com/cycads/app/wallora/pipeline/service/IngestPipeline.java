@@ -20,6 +20,8 @@ import com.cycads.app.wallora.pipeline.domain.SourceEntity;
 import com.cycads.app.wallora.pipeline.query.IngestBatchRepository;
 import com.cycads.app.wallora.pipeline.query.IngestItemRepository;
 import com.cycads.app.wallora.pipeline.query.SourceRepository;
+import com.cycads.app.wallora.pipeline.service.checks.CheckContext;
+import com.cycads.app.wallora.pipeline.service.checks.IngestCheckRegistry;
 import com.cycads.app.wallora.pipeline.service.mapping.ImageDraftMapper;
 import com.cycads.app.wallora.storage.StorageService;
 import lombok.RequiredArgsConstructor;
@@ -84,6 +86,8 @@ public class IngestPipeline {
     private final ImageDraftMapper draftMapper;
     private final TagService tagService;
     private final CategoryService categoryService;
+    private final IngestCheckRegistry checkRegistry;
+    private final IngestCheckConfigService checkConfigService;
 
     @Transactional
     public BatchSummary run(String sourceKey, String query, int limit) {
@@ -207,7 +211,8 @@ public class IngestPipeline {
         NormalizedItem normalized = adapter.normalize(candidate, asset);
         advance(item, IngestStage.NORMALIZED);
 
-        String rejection = verify(normalized);
+        String rejection = checkRegistry.evaluate(
+                new CheckContext(normalized, asset), checkConfigService.effectiveConfigs());
         if (rejection != null) {
             item.fail(rejection);
             itemRepository.save(item);
@@ -249,24 +254,6 @@ public class IngestPipeline {
                 .filter(category -> "active".equals(category.getStatus()))
                 .map(Category::getId)
                 .orElse(null);
-    }
-
-    /** 入库门槛校验；返回 null 表示通过，否则为拒绝原因。 */
-    private String verify(NormalizedItem item) {
-        if (item.rightsFlags() == null) {
-            return "缺少权利位：无法判断能否分发";
-        }
-        if (item.width() <= 0 || item.height() <= 0) {
-            return "尺寸非法: " + item.width() + "x" + item.height();
-        }
-        if (item.longSide() < properties.minLongSide()) {
-            return "分辨率不足: 长边 " + item.longSide() + " < " + properties.minLongSide();
-        }
-        double ratio = item.aspectRatio();
-        if (ratio < properties.minAspectRatio()) {
-            return String.format("比例不符: h/w=%.2f < %.2f", ratio, properties.minAspectRatio());
-        }
-        return null;
     }
 
     private String storeRaw(String source, String externalId, String rawMeta) {

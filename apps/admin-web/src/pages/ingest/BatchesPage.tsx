@@ -164,6 +164,8 @@ export default function BatchesPage() {
       ),
     [batches],
   );
+  const runningCount = batches.filter((batch) => !batch.finishedAt).length;
+  const sourceCount = new Set(batches.map((batch) => batch.sourceId)).size;
 
   const columns: TableProps<BatchView>['columns'] = [
     {
@@ -347,6 +349,7 @@ export default function BatchesPage() {
                   {batches.length}
                   <span className="stat-unit">批</span>
                 </div>
+                <div className="stat-hint">{runningCount > 0 ? `进行中 ${runningCount} 批` : '当前无进行中批次'}</div>
               </div>
               <span className="stat-icon stat-icon--blue">
                 <HistoryOutlined />
@@ -363,6 +366,7 @@ export default function BatchesPage() {
                   {totals.discovered}
                   <span className="stat-unit">张</span>
                 </div>
+                <div className="stat-hint">覆盖 {sourceCount} 个图源</div>
               </div>
               <span className="stat-icon stat-icon--cyan">
                 <PictureOutlined />
@@ -379,6 +383,7 @@ export default function BatchesPage() {
                   {totals.stored}
                   <span className="stat-unit">张</span>
                 </div>
+                <div className="stat-hint">共发现 {totals.discovered} 张</div>
               </div>
               <span className="stat-icon stat-icon--green">
                 <CheckCircleOutlined />
@@ -395,6 +400,7 @@ export default function BatchesPage() {
                   {totals.failed}
                   <span className="stat-unit">条</span>
                 </div>
+                <div className="stat-hint">{totals.failed > 0 ? '点击查看失败原因' : '暂无失败'}</div>
               </div>
               <span className="stat-icon stat-icon--red">
                 <CloseCircleOutlined />

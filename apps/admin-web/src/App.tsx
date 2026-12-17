@@ -9,6 +9,7 @@ import TagsPage from './pages/content/TagsPage';
 import TitleLexiconPage from './pages/content/TitleLexiconPage';
 import DashboardPage from './pages/dashboard/DashboardPage';
 import BatchesPage from './pages/ingest/BatchesPage';
+import ChecksPage from './pages/ingest/ChecksPage';
 import SourcesPage from './pages/ingest/SourcesPage';
 import LoginPage from './pages/login/LoginPage';
 import { HomeRedirect, PermissionRoute } from './routes/PermissionRoute';
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="/content/home-hero" element={<PermissionRoute permissions={['home:manage']}><HomeHeroPage /></PermissionRoute>} />
           <Route path="/ingest/sources" element={<PermissionRoute permissions={['sources:manage']}><SourcesPage /></PermissionRoute>} />
           <Route path="/ingest/batches" element={<PermissionRoute permissions={['ingest:read', 'ingest:run']}><BatchesPage /></PermissionRoute>} />
+          <Route path="/ingest/checks" element={<PermissionRoute permissions={['ingest:checks-manage']}><ChecksPage /></PermissionRoute>} />
           <Route path="/system/users" element={<PermissionRoute permissions={['users:manage']}><UsersPage /></PermissionRoute>} />
           <Route path="/system/roles" element={<PermissionRoute permissions={['roles:manage']}><RolesPage /></PermissionRoute>} />
           <Route path="/system/storage" element={<PermissionRoute permissions={['storage:manage']}><StoragePage /></PermissionRoute>} />

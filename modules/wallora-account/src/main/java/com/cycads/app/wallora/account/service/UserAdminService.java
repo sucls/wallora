@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.account.service;
 
+import com.cycads.app.wallora.account.domain.AccountRules;
 import com.cycads.app.wallora.account.domain.Role;
 import com.cycads.app.wallora.account.domain.User;
 import com.cycads.app.wallora.account.query.RoleRepository;
@@ -54,8 +55,13 @@ public class UserAdminService {
     public record RoleCommand(String code, String name, String description, List<String> permissions) {
     }
 
+    /** 管理端新增账号命令：邮箱/手机号至少一项，密码 8–64 位，角色默认 user。 */
+    public record UserCreateCommand(String email, String phone, String password, String nickname, String role) {
+    }
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final PasswordService passwordService;
 
     // ── 用户 ──────────────────────────────────────────────────────────────────
 
@@ -73,6 +79,41 @@ public class UserAdminService {
                 .limit(MAX_LIST)
                 .map(u -> toView(u, roleNames))
                 .toList();
+    }
+
+    /**
+     * 管理端新增账号：校验账号格式与唯一性、密码长度与角色存在性，密码以 Argon2id 落库。
+     * 创建后状态为 active，可直接登录。
+     */
+    @Transactional
+    public AdminUserView create(UserCreateCommand command) {
+        if (command == null) {
+            throw bad("请求体不能为空");
+        }
+        String email = normalizeEmail(command.email());
+        String phone = normalizePhone(command.phone());
+        if (email == null && phone == null) {
+            throw bad("邮箱或手机号至少填写一个");
+        }
+        if (!AccountRules.isAcceptablePassword(command.password())) {
+            throw bad("密码长度需在 " + AccountRules.PASSWORD_MIN + "–" + AccountRules.PASSWORD_MAX + " 位之间");
+        }
+        if (email != null && userRepository.findByEmail(email).isPresent()) {
+            throw bad("邮箱已注册");
+        }
+        if (phone != null && userRepository.findByPhone(phone).isPresent()) {
+            throw bad("手机号已注册");
+        }
+        String requestedRole = blankToNull(command.role());
+        String role = validateRole(requestedRole == null ? ROLE_USER : requestedRole);
+        if (role == null) {
+            role = ROLE_USER;
+        }
+        String nickname = normalizeNewNickname(command.nickname(), email, phone);
+        User user = User.register(email, phone, passwordService.encode(command.password()), nickname);
+        user.changeRole(role);
+        User saved = userRepository.save(user);
+        return toView(saved, roleNames());
     }
 
     /** 修改角色、启用状态与昵称（null 表示保持不变）；拒绝自锁与移除最后一个可用管理员。 */
@@ -257,6 +298,42 @@ public class UserAdminService {
             throw bad("状态仅支持 active / disabled: " + status);
         }
         return value;
+    }
+
+    private static String normalizeEmail(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String email = raw.trim().toLowerCase(Locale.ROOT);
+        if (email.length() > 128 || !AccountRules.isEmail(email)) {
+            throw bad("邮箱格式不正确");
+        }
+        return email;
+    }
+
+    private static String normalizePhone(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String phone = raw.trim();
+        if (!AccountRules.isPhone(phone)) {
+            throw bad("手机号格式不正确");
+        }
+        return phone;
+    }
+
+    private static String normalizeNewNickname(String raw, String email, String phone) {
+        if (raw != null && !raw.isBlank()) {
+            String nick = raw.trim();
+            if (nick.length() > MAX_NICKNAME) {
+                throw bad("昵称最长 " + MAX_NICKNAME + " 个字符");
+            }
+            return nick;
+        }
+        if (email != null) {
+            return email.substring(0, email.indexOf('@'));
+        }
+        return "用户" + phone.substring(phone.length() - 4);
     }
 
     private static String validateNickname(String nickname) {

@@ -2072,6 +2072,14 @@ body {
   color: #f59e0b;
 }
 
+.batch-action-btn.is-danger .batch-action-icon {
+  color: #dc2626;
+}
+
+.batch-action-btn.is-danger.is-active {
+  background: #dc2626;
+}
+
 .batch-action-btn.is-active {
   background: #1677ff;
   color: #fff;
@@ -3315,10 +3323,11 @@ body {
 }
 
 .ingest-step {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex: 1 1 200px;
 }
 
 .ingest-step-index {

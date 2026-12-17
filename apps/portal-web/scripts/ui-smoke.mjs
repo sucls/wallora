@@ -355,9 +355,41 @@ try {
   check('万花棱镜可换一种裁剪', beforeShape !== afterShape, `${beforeShape} → ${afterShape}`);
   await page.screenshot({ path: shot('stage-kaleido-alt.png') });
 
-  // 自动巡演开关
+  // 自动巡演开关 + 极光瀑布均衡加载（3 列同时首屏加载，不按列串行）
   await page.goto(`${baseUrl}/stage?scene=aurora`, { waitUntil: 'networkidle' });
   await page.waitForSelector('.stage-canvas-inner');
+  await page.waitForSelector('.aurora-col');
+  const auroraCols = await page.locator('.aurora-col').count();
+  check('极光瀑布按列均衡排布', auroraCols === 3, `cols=${auroraCols}`);
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.aurora-col')].every(
+        (col) => col.querySelectorAll('.aurora-tile.is-loaded').length >= 1,
+      ),
+    null,
+    { timeout: 15000 },
+  );
+  const auroraLoadedPerCol = await page.evaluate(() =>
+    [...document.querySelectorAll('.aurora-col')].map(
+      (col) => col.querySelectorAll('.aurora-tile.is-loaded').length,
+    ),
+  );
+  check(
+    '极光瀑布首屏各列同时加载',
+    auroraLoadedPerCol.every((count) => count >= 1),
+    auroraLoadedPerCol.join('/'),
+  );
+  const auroraInitialTiles = await page.locator('.aurora-tile').count();
+  check('极光瀑布首屏只渲染首批图片', auroraInitialTiles === 18, `tiles=${auroraInitialTiles}`);
+  await page.evaluate(() => {
+    const scroller = document.querySelector('.aurora-scroll');
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.aurora-tile').length > 18, null, {
+    timeout: 8000,
+  });
+  const auroraAfterTiles = await page.locator('.aurora-tile').count();
+  check('极光瀑布下滑到底追加下一批', auroraAfterTiles === 36, `tiles=${auroraAfterTiles}`);
   await page.getByRole('button', { name: '自动巡演' }).click();
   await page.waitForSelector('.tour-progress');
   check('自动巡演开启后显示进度条', true);

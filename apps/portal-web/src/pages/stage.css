@@ -296,11 +296,99 @@
   transform: translateY(-1px);
 }
 
-.scene-chip--corner {
+.scene-corner {
   position: absolute;
   top: 16px;
   right: 16px;
   z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scene-seg {
+  padding: 3px;
+  gap: 2px;
+}
+
+.scene-seg--tight .scene-seg-item {
+  padding: 4px 8px;
+}
+
+.scene-seg-item {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.22s, color 0.22s;
+}
+
+.scene-seg-item:hover {
+  color: #fff;
+}
+
+.scene-seg-item[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+/* ---------- 场景下拉设置 ---------- */
+.scene-select {
+  position: relative;
+}
+
+.scene-select-btn {
+  gap: 4px;
+}
+
+.scene-select-btn.is-open {
+  color: #fff;
+  background: rgba(26, 26, 42, 0.8);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.scene-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 108px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  background: rgba(14, 14, 24, 0.92);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.7);
+}
+
+.scene-select-item {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s;
+}
+
+.scene-select-item:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.scene-select-item[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
 
 .scene-hint {
@@ -378,6 +466,13 @@
   position: relative;
   width: 100%;
   height: 100%;
+  overflow: hidden;
+}
+
+/* 滚动只发生在内层，右上角的设置按钮才能固定不随滚动条走 */
+.aurora-scroll {
+  position: absolute;
+  inset: 0;
   overflow-y: auto;
   padding: 18px 18px 26px;
   scrollbar-width: thin;
@@ -411,31 +506,75 @@
 .aurora-columns {
   position: relative;
   z-index: 1;
-  columns: 3;
-  column-gap: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.aurora-col {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
 
 .aurora-tile {
   position: relative;
   display: block;
   width: 100%;
-  break-inside: avoid;
-  margin: 0 0 14px;
+  aspect-ratio: var(--aspect, 3 / 4);
+  margin: 0;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 18px;
   overflow: hidden;
-  background: #12121c;
+  background:
+    radial-gradient(120% 80% at 20% 0%, color-mix(in srgb, var(--tint, #12121c) 82%, #ffffff 10%) 0%, transparent 70%),
+    var(--tint, #12121c);
   cursor: pointer;
   transition: transform 0.35s cubic-bezier(0.22, 0.9, 0.3, 1), box-shadow 0.35s, border-color 0.3s;
   font-family: inherit;
 }
 
+.aurora-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.1) 46%, transparent 72%);
+  background-size: 220% 100%;
+  animation: aurora-tile-shimmer 1.6s linear infinite;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.aurora-tile.is-loaded::before {
+  opacity: 0;
+  animation: none;
+}
+
+@keyframes aurora-tile-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
 .aurora-tile img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: auto;
-  transition: transform 0.8s cubic-bezier(0.22, 0.9, 0.3, 1);
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.45s ease, transform 0.8s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+
+.aurora-tile.is-loaded img {
+  opacity: 1;
 }
 
 .aurora-tile:hover {
@@ -451,6 +590,28 @@
 .aurora-tile:hover .scene-tile-label {
   opacity: 1;
   transform: none;
+}
+
+.aurora-more {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 14px 0 4px;
+  color: rgba(226, 232, 240, 0.6);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+}
+
+.aurora-more.is-loading {
+  color: rgba(226, 232, 240, 0.86);
+}
+
+.aurora-more-end {
+  opacity: 0.62;
 }
 
 /* ---------- 2. 拍立得墙 ---------- */
@@ -1641,13 +1802,12 @@
     border-radius: 22px;
   }
 
-  .aurora-columns {
-    columns: 2;
-    column-gap: 10px;
+  .aurora-columns,
+  .aurora-col {
+    gap: 10px;
   }
 
   .aurora-tile {
-    margin-bottom: 10px;
     border-radius: 14px;
   }
 
@@ -2396,6 +2556,11 @@
   background: linear-gradient(175deg, #8fe6ff 0%, #34b5e6 48%, #1276bb 100%);
 }
 
+/* 设置按钮压在可能飘过整个高度的泡泡之上 */
+.shape-scene .scene-corner {
+  z-index: 20;
+}
+
 .shape-glow {
   position: absolute;
   inset: 0;
@@ -2489,38 +2654,60 @@
   transform: scale(1.12);
 }
 
+/* 悬停场景暂停漂浮便于点击 */
 .shape-scene:hover .shape-float {
   animation-play-state: paused;
 }
 
-.shape-waves {
+/* 水波：旋转法。每层 4 个巨型圆角方块横向交叠（间距 0.4S < S），
+   旋转时方块身体互相遮盖直边，露出的只有上轮廓的并集，
+   形成多个错相滚动的浪峰；三层错速错向成视差。
+   容器旋转 180°：水带贴着海面底部，浪峰起伏时上方露出天空。 */
+.shape-sea {
   position: absolute;
-  left: -2%;
-  bottom: -2px;
-  width: 104%;
+  left: 0;
+  right: 0;
+  bottom: 0;
   height: 21cqh;
   z-index: 10;
+  overflow: hidden;
   pointer-events: none;
+  transform: rotate(180deg);
 }
 
-.shape-wave {
-  transform-origin: 50% 100%;
+.shape-sea-layer {
+  position: absolute;
+  inset: 0;
 }
 
-.shape-wave--back {
-  animation: waveSway 11s ease-in-out infinite alternate;
+/* 单个旋转方块：非正圆，旋转时轮廓起伏成浪 */
+.shape-sea-blob {
+  position: absolute;
+  aspect-ratio: 1 / 1;
+  border-radius: 44% 46% 43% 45%;
+  transform-origin: 50% 50%;
+  animation: seaSpin 18s linear infinite;
 }
 
-.shape-wave--front {
-  animation: waveSway 8s ease-in-out -3s infinite alternate-reverse;
+.shape-sea-layer--back .shape-sea-blob {
+  background: #6a6bff;
+  opacity: 0.55;
 }
 
-@keyframes waveSway {
-  from {
-    transform: translateX(-1.4%) scaleY(1);
-  }
+.shape-sea-layer--mid .shape-sea-blob {
+  border-radius: 45% 43% 46% 44%;
+  background: linear-gradient(90deg, #8d4bff, #b76bff);
+  opacity: 0.8;
+}
+
+.shape-sea-layer--front .shape-sea-blob {
+  border-radius: 43% 45% 44% 46%;
+  background: linear-gradient(90deg, #c05bff, #6c8cff);
+}
+
+@keyframes seaSpin {
   to {
-    transform: translateX(1.4%) scaleY(1.08);
+    transform: rotate(360deg);
   }
 }
 

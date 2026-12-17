@@ -50,7 +50,7 @@ try {
   const statCards = await page.locator('.stat-card').count();
   const menuItems = await page.locator('.sider-menu .ant-menu-item').count();
   assert(statCards === 4, `工作台指标卡应为 4 张，实际 ${statCards}`);
-  assert(menuItems === 11, `侧栏菜单应有 11 项，实际 ${menuItems}`);
+  assert(menuItems === 12, `侧栏菜单应有 12 项，实际 ${menuItems}`);
   await page.screenshot({ path: shot('02-dashboard.png') });
 
   // 2. 图片库：网格、大图详情、批量栏与按图源弹窗
@@ -77,7 +77,7 @@ try {
   assert(imagesLayout.innerScrollable > 0, '图片库应只在内层区域滚动');
   await page.screenshot({ path: shot('03-images.png') });
 
-  await page.locator('.img-card', { hasText: '云端之上' }).first().click();
+  await page.locator('.img-card', { hasText: '星河霓虹' }).first().click();
   await page.waitForSelector('.img-detail');
   await page.waitForFunction(() => {
     const img = document.querySelector('.img-detail-preview img');
@@ -86,6 +86,7 @@ try {
   const detailSections = await page.locator('.detail-section').count();
   assert(detailSections >= 6, `详情抽屉应有标题/分类/状态/标签/推荐/属性等分区，实际 ${detailSections}`);
   assert(await page.locator('.detail-title-row input').isVisible(), '详情抽屉应有可编辑标题');
+  assert(await page.getByRole('button', { name: /删除图片/ }).isVisible(), '详情抽屉应有删除图片按钮');
   const titleInput = page.locator('.detail-title-row input');
   const titleBeforeIdea = await titleInput.inputValue();
   await page.getByRole('button', { name: /随机命名/ }).click();
@@ -113,8 +114,9 @@ try {
   await page.locator('.img-card .img-card-check').nth(1).click();
   await page.waitForSelector('.images-batch-bar');
   assert(await page.locator('.images-batch-bar').isVisible(), '勾选后应显示批量操作栏');
-  assert((await page.locator('.batch-action-group').count()) === 3, '批量栏应按 可见性/状态/编辑 分成三组');
-  assert((await page.locator('.batch-btn-group').count()) === 2, '状态与编辑动作应使用连体互斥按钮组');
+  assert((await page.locator('.batch-action-group').count()) === 4, '批量栏应按 可见性/状态/编辑/危险 分成四组');
+  assert((await page.locator('.batch-btn-group').count()) === 3, '状态、编辑与危险动作应使用连体互斥按钮组');
+  assert(await page.locator('.batch-action-btn.is-danger').isVisible(), '批量栏应有危险删除按钮');
   assert(
     (await page.locator('.batch-visibility-wrap .ant-segmented-item-selected').count()) <= 1,
     '可见性互斥组同一时刻最多只有一个选中项',
@@ -302,6 +304,13 @@ try {
   assert(userScroll.pageOverflow <= 1, `用户页不应出现全局滚动：${userScroll.pageOverflow}px`);
   assert(userScroll.tableBodyOverflow > 0, '用户表格应在表格内部滚动');
   await page.screenshot({ path: shot('15-users.png') });
+  assert(await page.getByRole('button', { name: /新增用户/ }).isVisible(), '用户管理应有新增用户入口');
+  await page.getByRole('button', { name: /新增用户/ }).click();
+  await page.waitForSelector('.ant-drawer-title:has-text("新增用户")');
+  assert(await page.getByPlaceholder(/name@example\.com/).isVisible(), '新增用户抽屉应有邮箱输入');
+  assert(await page.getByPlaceholder('8–64 位').isVisible(), '新增用户抽屉应有密码输入');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.ant-drawer-title:has-text("新增用户")', { state: 'hidden' });
   // 列表按注册时间倒序且每页 15 条，累计的冒烟账号会把管理员挤到第二页：搜索管理员账号确认「当前账号」标记
   const userSearch = page.getByPlaceholder(/搜索昵称、邮箱或手机号/);
   await userSearch.fill('admin@example.test');

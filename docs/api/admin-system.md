@@ -19,6 +19,20 @@
 - `status`：`active` | `disabled`
 - 返回按注册时间倒序的账号列表：`{ id, email, phone, nickname, role, roleName, status, createdAt }`（最多 500 条）
 
+### `POST /api/admin/users`（`users:manage`）
+
+管理端直接新增账号（`201 Created`，返回 `AdminUserView`）：
+
+```json
+{ "email": "editor@example.com", "phone": null, "password": "strong-pass-123", "nickname": "小编", "role": "editor" }
+```
+
+- `email` 与 `phone` 至少填写一个；邮箱/手机号格式与唯一性校验（已存在返回 400）；手机号为中国大陆 11 位；
+- `password` 必填，长度 8–64 位，服务端以 Argon2id 哈希存储；
+- `role` 可选，缺省 `user`，必须是「角色管理」中已存在的角色编码；
+- `nickname` 可选，缺省取邮箱前缀（或「用户 + 手机尾号 4 位」），最长 64 字符；
+- 创建后状态为 `active`，可立即登录；后续可在列表里停用、改角色或改昵称。
+
 ### `PATCH /api/admin/users/{id}`（`users:manage`）
 
 ```json
