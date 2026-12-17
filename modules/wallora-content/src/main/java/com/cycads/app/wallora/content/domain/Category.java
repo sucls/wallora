@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * {@code searchKeyword} 是外部图源按分类采集时填入 URL 模板 {@code {query}} 的检索词。
  */
 @Entity
-@Table(name = "categories")
+@Table(name = "cms_categories")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Category {

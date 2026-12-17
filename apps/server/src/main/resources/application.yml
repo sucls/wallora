@@ -33,6 +33,9 @@ server:
   shutdown: graceful              # 优雅停机：先停止接收新请求再处理完在途请求
   error:
     include-stacktrace: never     # 兜底：绝不把堆栈返回给客户端
+  reactive:
+    session:
+      timeout: 300m
 
 management:
   endpoints:

@@ -2,29 +2,41 @@ package com.cycads.app.wallora.content.service;
 
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
+import com.cycads.app.wallora.content.domain.Category;
+import com.cycads.app.wallora.content.domain.Tag;
 import com.cycads.app.wallora.content.domain.TitleTerm;
 import com.cycads.app.wallora.content.domain.TitleTheme;
 import com.cycads.app.wallora.content.domain.TitleThemeAlias;
+import com.cycads.app.wallora.content.domain.TitleThemeCategory;
+import com.cycads.app.wallora.content.domain.TitleThemeTag;
+import com.cycads.app.wallora.content.query.CategoryRepository;
+import com.cycads.app.wallora.content.query.TagRepository;
 import com.cycads.app.wallora.content.query.TitleTermRepository;
 import com.cycads.app.wallora.content.query.TitleThemeAliasRepository;
+import com.cycads.app.wallora.content.query.TitleThemeCategoryRepository;
 import com.cycads.app.wallora.content.query.TitleThemeRepository;
+import com.cycads.app.wallora.content.query.TitleThemeTagRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 命名词库服务：从数据库加载主题/词条/别名构建 {@link TitleLexicon} 缓存，
- * 并提供管理端的主题、词条、别名维护与取名预览。
+ * 命名词库服务：从数据库加载主题/词条/别名/分类绑定/标签关联构建 {@link TitleLexicon} 缓存，
+ * 并提供管理端的主题、词条、别名、匹配规则（关联分类与标签）维护与取名预览。
  *
  * <p>任何写操作后调用 {@link #invalidate()} 使缓存失效，下次取名时按新词库重建。
  */
@@ -41,6 +53,10 @@ public class TitleLexiconService {
     private final TitleThemeRepository themeRepository;
     private final TitleTermRepository termRepository;
     private final TitleThemeAliasRepository aliasRepository;
+    private final TitleThemeCategoryRepository themeCategoryRepository;
+    private final TitleThemeTagRepository themeTagRepository;
+    private final CategoryRepository categoryRepository;
+    private final TagRepository tagRepository;
 
     private volatile TitleLexicon cached;
 
@@ -49,8 +65,18 @@ public class TitleLexiconService {
     public record AliasView(Long id, String alias, String themeKey) {
     }
 
+    /** 主题关联的分类（可一级类目或二级分类）。 */
+    public record ThemeCategoryView(Long id, String name, String slug, Long parentId, String parentName, boolean root) {
+    }
+
+    /** 主题关联的标签（按类型分组展示）。 */
+    public record ThemeTagView(Long id, String name, String type) {
+    }
+
     public record ThemeView(String themeKey, String name, int standalonePercent, boolean enabled, int sort,
-                            long prefixCount, long suffixCount, long standaloneCount, List<AliasView> aliases) {
+                            long prefixCount, long suffixCount, long standaloneCount,
+                            List<AliasView> aliases, List<ThemeCategoryView> categories,
+                            List<ThemeTagView> tags) {
     }
 
     public record TermView(Long id, String themeKey, String kind, String term, boolean enabled) {
@@ -106,7 +132,44 @@ public class TitleLexiconService {
         for (TitleThemeAlias alias : aliases) {
             aliasMap.putIfAbsent(alias.getAlias(), alias.getThemeKey());
         }
-        return new TitleLexicon(themeList, aliasMap, DEFAULT_THEME_KEY);
+        Map<Long, List<String>> categoryThemes = new LinkedHashMap<>();
+        Map<String, Integer> themeOrder = new HashMap<>();
+        for (int i = 0; i < themeList.size(); i++) {
+            themeOrder.put(themeList.get(i).themeKey(), i);
+        }
+        for (TitleThemeCategory binding : themeCategoryRepository.findAll()) {
+            if (!themeOrder.containsKey(binding.getThemeKey())) {
+                continue;
+            }
+            categoryThemes.computeIfAbsent(binding.getCategoryId(), k -> new ArrayList<>()).add(binding.getThemeKey());
+        }
+        categoryThemes.values().forEach(keys ->
+                keys.sort(Comparator.comparingInt(k -> themeOrder.getOrDefault(k, Integer.MAX_VALUE))));
+        Map<Long, String> tagTypeById = tagRepository.findAll().stream()
+                .collect(Collectors.toMap(Tag::getId, Tag::getType, (a, b) -> a));
+        Map<String, Map<Long, Integer>> themeTagWeights = new LinkedHashMap<>();
+        for (TitleThemeTag themeTag : themeTagRepository.findAll()) {
+            String type = tagTypeById.get(themeTag.getTagId());
+            if (type == null) {
+                continue;
+            }
+            themeTagWeights.computeIfAbsent(themeTag.getThemeKey(), k -> new LinkedHashMap<>())
+                    .put(themeTag.getTagId(), tagWeight(type));
+        }
+        return new TitleLexicon(themeList, aliasMap, DEFAULT_THEME_KEY, categoryThemes, themeTagWeights);
+    }
+
+    /** 标签匹配权重：风格/主体最能代表主题，地点次之，颜色最弱。 */
+    static int tagWeight(String tagType) {
+        if (tagType == null) {
+            return 1;
+        }
+        return switch (tagType) {
+            case "style", "subject" -> 3;
+            case "place" -> 2;
+            case "color" -> 1;
+            default -> 1;
+        };
     }
 
     private static List<String> termsOf(List<TitleTerm> terms, String kind) {
@@ -125,8 +188,15 @@ public class TitleLexiconService {
     public List<ThemeView> listThemes() {
         List<TitleTerm> terms = termRepository.findAll();
         List<TitleThemeAlias> aliases = aliasRepository.findAll();
+        List<TitleThemeCategory> categoryBindings = themeCategoryRepository.findAll();
+        Map<Long, Category> categoryById = categoryRepository.findAll().stream()
+                .collect(Collectors.toMap(Category::getId, Function.identity(), (a, b) -> a));
+        List<TitleThemeTag> tagBindings = themeTagRepository.findAll();
+        Map<Long, Tag> tagById = tagRepository.findAll().stream()
+                .collect(Collectors.toMap(Tag::getId, Function.identity(), (a, b) -> a));
         return themeRepository.findAllByOrderBySortAscThemeKeyAsc().stream()
-                .map(theme -> toThemeView(theme, terms, aliases))
+                .map(theme -> toThemeView(theme, terms, aliases, categoryBindings, categoryById,
+                        tagBindings, tagById))
                 .toList();
     }
 
@@ -144,7 +214,7 @@ public class TitleLexiconService {
         }
         TitleTheme saved = themeRepository.save(theme);
         invalidate();
-        return toThemeView(saved, List.of(), List.of());
+        return toThemeView(saved, List.of(), List.of(), List.of(), Map.of(), List.of(), Map.of());
     }
 
     @Transactional
@@ -159,7 +229,7 @@ public class TitleLexiconService {
         }
         TitleTheme saved = themeRepository.save(theme);
         invalidate();
-        return toThemeView(saved, termRepository.findAll(), aliasRepository.findAll());
+        return themeView(saved.getThemeKey());
     }
 
     // ── 管理端：词条 ──────────────────────────────────────────────────────────
@@ -259,6 +329,80 @@ public class TitleLexiconService {
         invalidate();
     }
 
+    // ── 管理端：匹配规则（关联分类 / 关联标签） ────────────────────────────────
+
+    /** 整体替换主题绑定的分类集合（可传一级类目或二级分类 ID）；传空数组解除全部关联。 */
+    @Transactional
+    public ThemeView replaceThemeCategories(String themeKey, List<Long> categoryIds) {
+        String key = normalizeThemeKey(themeKey);
+        if (themeRepository.findById(key).isEmpty()) {
+            throw notFound("命名主题不存在: " + key);
+        }
+        List<Long> ids = distinctIds(categoryIds);
+        if (!ids.isEmpty()) {
+            List<Category> found = categoryRepository.findAllById(ids);
+            if (found.size() != ids.size()) {
+                throw bad("存在不存在的分类 ID");
+            }
+        }
+        List<TitleThemeCategory> existing = themeCategoryRepository.findAllByThemeKeyOrderByCategoryIdAsc(key);
+        Set<Long> target = new LinkedHashSet<>(ids);
+        List<TitleThemeCategory> removed = existing.stream()
+                .filter(binding -> !target.contains(binding.getCategoryId()))
+                .toList();
+        if (!removed.isEmpty()) {
+            themeCategoryRepository.deleteAll(removed);
+        }
+        Set<Long> present = existing.stream()
+                .map(TitleThemeCategory::getCategoryId)
+                .collect(Collectors.toSet());
+        List<TitleThemeCategory> added = ids.stream()
+                .filter(id -> !present.contains(id))
+                .map(id -> TitleThemeCategory.create(key, id))
+                .toList();
+        if (!added.isEmpty()) {
+            themeCategoryRepository.saveAll(added);
+        }
+        invalidate();
+        return themeView(key);
+    }
+
+    /** 整体替换主题关联的标签集合（标签 ID）；传空数组解除全部关联。 */
+    @Transactional
+    public ThemeView replaceThemeTags(String themeKey, List<Long> tagIds) {
+        String key = normalizeThemeKey(themeKey);
+        if (themeRepository.findById(key).isEmpty()) {
+            throw notFound("命名主题不存在: " + key);
+        }
+        List<Long> ids = distinctIds(tagIds);
+        if (!ids.isEmpty()) {
+            List<Tag> found = tagRepository.findAllById(ids);
+            if (found.size() != ids.size()) {
+                throw bad("存在不存在的标签 ID");
+            }
+        }
+        List<TitleThemeTag> existing = themeTagRepository.findAllByThemeKeyOrderByTagIdAsc(key);
+        Set<Long> target = new LinkedHashSet<>(ids);
+        List<TitleThemeTag> removed = existing.stream()
+                .filter(binding -> !target.contains(binding.getTagId()))
+                .toList();
+        if (!removed.isEmpty()) {
+            themeTagRepository.deleteAll(removed);
+        }
+        Set<Long> present = existing.stream()
+                .map(TitleThemeTag::getTagId)
+                .collect(Collectors.toSet());
+        List<TitleThemeTag> added = ids.stream()
+                .filter(id -> !present.contains(id))
+                .map(id -> TitleThemeTag.create(key, id))
+                .toList();
+        if (!added.isEmpty()) {
+            themeTagRepository.saveAll(added);
+        }
+        invalidate();
+        return themeView(key);
+    }
+
     // ── 管理端：取名预览 ──────────────────────────────────────────────────────
 
     /**
@@ -291,7 +435,23 @@ public class TitleLexiconService {
 
     // ── 辅助 ──────────────────────────────────────────────────────────────────
 
-    private static ThemeView toThemeView(TitleTheme theme, List<TitleTerm> terms, List<TitleThemeAlias> aliases) {
+    private ThemeView themeView(String themeKey) {
+        TitleTheme theme = themeRepository.findById(themeKey)
+                .orElseThrow(() -> notFound("命名主题不存在: " + themeKey));
+        Map<Long, Category> categoryById = categoryRepository.findAll().stream()
+                .collect(Collectors.toMap(Category::getId, Function.identity(), (a, b) -> a));
+        Map<Long, Tag> tagById = tagRepository.findAll().stream()
+                .collect(Collectors.toMap(Tag::getId, Function.identity(), (a, b) -> a));
+        return toThemeView(theme, termRepository.findAll(), aliasRepository.findAll(),
+                themeCategoryRepository.findAllByThemeKeyOrderByCategoryIdAsc(themeKey), categoryById,
+                themeTagRepository.findAllByThemeKeyOrderByTagIdAsc(themeKey), tagById);
+    }
+
+    private static ThemeView toThemeView(TitleTheme theme, List<TitleTerm> terms, List<TitleThemeAlias> aliases,
+                                         List<TitleThemeCategory> categoryBindings,
+                                         Map<Long, Category> categoryById,
+                                         List<TitleThemeTag> tagBindings,
+                                         Map<Long, Tag> tagById) {
         long prefix = 0;
         long suffix = 0;
         long standalone = 0;
@@ -312,12 +472,44 @@ public class TitleLexiconService {
                 .sorted(Comparator.comparing(TitleThemeAlias::getAlias))
                 .map(alias -> new AliasView(alias.getId(), alias.getAlias(), alias.getThemeKey()))
                 .toList();
+        List<ThemeCategoryView> categoryViews = categoryBindings.stream()
+                .filter(binding -> theme.getThemeKey().equals(binding.getThemeKey()))
+                .map(binding -> categoryById.get(binding.getCategoryId()))
+                .filter(java.util.Objects::nonNull)
+                .sorted(Comparator
+                        .comparing((Category c) -> c.getParentId() == null ? 0 : 1)
+                        .thenComparingInt(Category::getSort)
+                        .thenComparing(Category::getId))
+                .map(c -> {
+                    Category parent = c.getParentId() == null ? null : categoryById.get(c.getParentId());
+                    return new ThemeCategoryView(c.getId(), c.getName(), c.getSlug(), c.getParentId(),
+                            parent == null ? null : parent.getName(), c.getParentId() == null);
+                })
+                .toList();
+        List<ThemeTagView> tagViews = tagBindings.stream()
+                .filter(binding -> theme.getThemeKey().equals(binding.getThemeKey()))
+                .map(binding -> tagById.get(binding.getTagId()))
+                .filter(java.util.Objects::nonNull)
+                .sorted(Comparator.comparing(Tag::getType).thenComparing(Tag::getName))
+                .map(t -> new ThemeTagView(t.getId(), t.getName(), t.getType()))
+                .toList();
         return new ThemeView(theme.getThemeKey(), theme.getName(), theme.getStandalonePercent(),
-                theme.isEnabled(), theme.getSort(), prefix, suffix, standalone, aliasViews);
+                theme.isEnabled(), theme.getSort(), prefix, suffix, standalone, aliasViews,
+                categoryViews, tagViews);
     }
 
     private static TermView toTermView(TitleTerm term) {
         return new TermView(term.getId(), term.getThemeKey(), term.getKind(), term.getTerm(), term.isEnabled());
+    }
+
+    private static List<Long> distinctIds(List<Long> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        return new ArrayList<>(raw.stream()
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList());
     }
 
     private static String normalizeThemeKey(String themeKey) {

@@ -4,6 +4,7 @@ import com.cycads.app.wallora.content.domain.Category;
 import com.cycads.app.wallora.content.domain.Image;
 import com.cycads.app.wallora.content.domain.ImageDraft;
 import com.cycads.app.wallora.content.domain.ImageVisibility;
+import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.ImageRepository;
 import com.cycads.app.wallora.content.service.CategoryService;
 import com.cycads.app.wallora.content.service.TagService;
@@ -54,19 +55,11 @@ public class LocalSeedRunner implements ApplicationRunner {
     }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Map<String, String> CATEGORY_NAMES = Map.of(
-            "featured", "精选",
-            "anime", "动漫",
-            "3d", "3D",
-            "cg", "CG",
-            "modern", "现代",
-            "cute", "可爱",
-            "costume", "古装",
-            "other", "其他");
 
     private final LocalSeedProperties properties;
     private final StorageService storageService;
     private final ImageRepository imageRepository;
+    private final CategoryRepository categoryRepository;
     private final CategoryService categoryService;
     private final TagService tagService;
 
@@ -98,7 +91,8 @@ public class LocalSeedRunner implements ApplicationRunner {
                 if (imageRepository.existsBySourceAndExternalId(properties.source(), entry.file())) {
                     // 已入库的素材补挂标签（幂等），便于演示标签查询与筛选
                     imageRepository.findBySourceAndExternalId(properties.source(), entry.file())
-                            .ifPresent(img -> tagService.attachAuto(img.getId(), tagsFor(entry)));
+                            .ifPresent(img -> tagService.attachAuto(img.getId(),
+                                    tagsFor(entry, resolveCategoryName(entry))));
                     skipped++;
                     continue;
                 }
@@ -127,9 +121,11 @@ public class LocalSeedRunner implements ApplicationRunner {
         String slug = entry.category() == null || entry.category().isBlank()
                 ? "other"
                 : entry.category().trim().toLowerCase(Locale.ROOT);
+        // 分类名优先取清单里的 categoryName，其次复用数据库已有分类（categories.name），最后才回退到 slug 本身
+        Category existing = categoryRepository.findBySlug(slug).orElse(null);
         String categoryName = entry.categoryName() == null || entry.categoryName().isBlank()
-                ? CATEGORY_NAMES.getOrDefault(slug, slug)
-                : entry.categoryName();
+                ? (existing != null ? existing.getName() : slug)
+                : entry.categoryName().trim();
         int sort = categoryOrder.computeIfAbsent(slug, key -> categoryOrder.size());
         Category category = categoryService.ensure(slug, categoryName, sort);
 
@@ -170,22 +166,27 @@ public class LocalSeedRunner implements ApplicationRunner {
         Image image = Image.create(draft);
         image.publish(null);
         Image saved = imageRepository.save(image);
-        tagService.attachAuto(saved.getId(), tagsFor(entry));
+        tagService.attachAuto(saved.getId(), tagsFor(entry, category.getName()));
         return true;
     }
 
-    /** 标签从清单的 tags 读取；未配置时按分类名生成一个 style 标签（本地演示数据用）。 */
-    private static List<String> tagsFor(SeedEntry entry) {
-        if (entry.tags() != null && !entry.tags().isEmpty()) {
-            return entry.tags();
+    /** 分类名：清单显式给出时优先，否则按 slug 从数据库分类表取，取不到回退 slug。 */
+    private String resolveCategoryName(SeedEntry entry) {
+        if (entry.categoryName() != null && !entry.categoryName().isBlank()) {
+            return entry.categoryName().trim();
         }
         String slug = entry.category() == null || entry.category().isBlank()
                 ? "other"
                 : entry.category().trim().toLowerCase(Locale.ROOT);
-        String name = entry.categoryName() == null || entry.categoryName().isBlank()
-                ? CATEGORY_NAMES.getOrDefault(slug, slug)
-                : entry.categoryName();
-        return List.of("style:" + name);
+        return categoryRepository.findBySlug(slug).map(Category::getName).orElse(slug);
+    }
+
+    /** 标签从清单的 tags 读取；未配置时按数据库分类名生成一个 style 标签（本地演示数据用）。 */
+    private static List<String> tagsFor(SeedEntry entry, String categoryName) {
+        if (entry.tags() != null && !entry.tags().isEmpty()) {
+            return entry.tags();
+        }
+        return List.of("style:" + categoryName);
     }
 
     private List<SeedEntry> loadEntries(Path root) throws Exception {
@@ -211,7 +212,7 @@ public class LocalSeedRunner implements ApplicationRunner {
                             .toList();
                     for (Path image : images) {
                         String relative = root.relativize(image).toString().replace('\\', '/');
-                        entries.add(new SeedEntry(relative, slug, CATEGORY_NAMES.getOrDefault(slug, slug),
+                        entries.add(new SeedEntry(relative, slug, null,
                                 stripExtension(image.getFileName().toString()), null));
                     }
                 }

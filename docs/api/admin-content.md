@@ -48,17 +48,26 @@
 { "title": "糯米汽水", "categorySlug": "cute", "theme": "cute", "provider": "lexicon" }
 ```
 
-主题匹配规则：分类 slug 精确等于主题键 → 按最长别名匹配 slug 片段 / 中文分类名 → 回落到默认主题 `featured`（需启用且有可用词条）。标题由「修饰意象 `prefix` + 主体名词 `suffix`」拼接，或按主题的独立标题概率（默认 14%）直接取 `standalone` 独立标题。词库已从代码迁到数据库（见下节），管理端详情抽屉「随机命名」按钮传入 `imageId` 调用本接口，结果填入输入框后可继续修改再保存。
+主题匹配规则（按优先级，命中的主题都必须启用且有可用词条）：
+1. **直属分类绑定**：图片所属分类在 `cms_title_theme_categories` 中绑定了主题（一个分类可绑多个主题，此时按图片标签命中分挑选，未命中取排序靠前的主题）；
+2. **父级类目绑定**：直属分类未绑定时，看其一级类目是否绑定了主题（同样支持多个主题按标签挑选）；
+3. **标签加权匹配**：图片当前标签与 `cms_title_theme_tags` 中主题关联标签求交，按标签类型计分（`style`/`subject` = 3、`place` = 2、`color` = 1），得分最高的可用主题胜出（并列取主题排序靠前者）；
+4. **历史别名规则**：分类 slug 精确等于主题键 → 最长别名匹配 slug 片段 / 中文分类名；
+5. **默认主题** `featured`。
+
+标题由「修饰意象 `prefix` + 主体名词 `suffix`」拼接，或按主题的独立标题概率（默认 14%）直接取 `standalone` 独立标题。词库已从代码迁到数据库（见下节），管理端详情抽屉「随机命名」按钮传入 `imageId` 调用本接口（服务端自动读取图片分类、父级类目与标签），结果填入输入框后可继续修改再保存；响应中的 `theme` 为命中主题、`matchedBy` 为命中方式（`category` / `parent-category` / `tag` / `legacy` / `fallback`）。
 
 ### 命名词库管理端接口（`/api/admin/title-lexicon`）
 
-词库表：`title_themes` / `title_terms` / `title_theme_aliases`（V5 迁入 7 个主题、323 个词条、38 个别名）。任何写操作后缓存失效，重新构建词库快照，立即作用于随机命名。
+词库表：`cms_title_themes` / `cms_title_terms` / `cms_title_theme_aliases`（V5 迁入 7 个主题、323 个词条、38 个别名），以及 V14 新增的匹配规则表 `cms_title_theme_categories`（主题 ↔ 分类，可绑定一级类目或二级分类）与 `cms_title_theme_tags`（主题 ↔ 标签）。任何写操作后缓存失效，重新构建词库快照，立即作用于随机命名。
 
 | 方法与路径 | 说明 |
 |---|---|
-| `GET /themes` | 主题列表（含启用词条计数 `prefixCount/suffixCount/standaloneCount` 与别名） |
+| `GET /themes` | 主题列表（含启用词条计数 `prefixCount/suffixCount/standaloneCount`、别名 `aliases`、关联分类 `cms_categories`（含 `root`/`parentName`）与关联标签 `cms_tags`） |
 | `POST /themes` | 新增主题 `{ themeKey, name, standalonePercent?, enabled?, sort? }`；主题键 2~32 位小写字母/数字/`-`/`_` |
 | `PUT /themes/{themeKey}` | 改名称、独立标题概率（0~100）、启用状态 |
+| `PUT /themes/{themeKey}/categories` | 整体替换关联分类 `{ categoryIds: [...] }`（可传一级类目或二级分类 ID；空数组解除全部关联；不存在的 ID 返回 400）；返回更新后的主题 |
+| `PUT /themes/{themeKey}/tags` | 整体替换关联标签 `{ tagIds: [...] }`（空数组解除全部关联；不存在的 ID 返回 400）；返回更新后的主题 |
 | `GET /terms?themeKey=&kind=&q=` | 词条列表，`kind ∈ prefix|suffix|standalone`，可按主题、类型、关键词筛选 |
 | `POST /terms` | 新增词条 `{ themeKey, kind, term }`；同主题同类型不可重复 |
 | `PUT /terms/{id}` | 改词条文本或启用状态 `{ term?, enabled? }` |
@@ -68,7 +77,7 @@
 | `GET /preview?themeKey=&count=` | 按当前词库即时预览候选标题（`count` 1~10，默认 5；允许预览已停用主题）；不落库 |
 | `GET /providers` | 当前生效与可用提供方：`{ "active": "lexicon", "available": ["lexicon"] }` |
 
-**后续扩展（第三方 API / 按图 AI 取名）**：新增 Spring Bean 实现 `TitleSuggestionProvider`（`key()` + `suggest(TitleSuggestionContext, maxCandidates)`），通过 `wallora.title-suggestion.provider`（环境变量 `WALLORA_TITLE_PROVIDER`，默认 `lexicon`）切换；上下文已包含 `imageId / imageKey / categoryId / categorySlug / categoryName / excludeTitle`，配置值未注册时会自动回落到 `lexicon`。详见 `docs/architecture/ADR-007-title-lexicon-and-provider-spi.md`。
+**后续扩展（第三方 API / 按图 AI 取名）**：新增 Spring Bean 实现 `TitleSuggestionProvider`（`key()` + `suggest(TitleSuggestionContext, maxCandidates)`），通过 `wallora.title-suggestion.provider`（环境变量 `WALLORA_TITLE_PROVIDER`，默认 `lexicon`）切换；上下文已包含 `imageId / imageKey / categoryId / parentCategoryId / categorySlug / categoryName / tagIds / excludeTitle`，配置值未注册时会自动回落到 `lexicon`。详见 `docs/architecture/ADR-007-title-lexicon-and-provider-spi.md`。
 
 ### `GET /api/admin/images/{id}`
 
@@ -107,7 +116,7 @@
 
 ### `DELETE /api/admin/images/{id}`（`images:write`）
 
-物理删除单张图片。关联数据由数据库外键处理：`image_tags` / `favorites` / `collection_items` / `image_files` / `review_logs` / `home_hero_slots` 级联删除，`collections.cover_image_id` / `download_logs.image_id` / `analytics_events.image_id` 置空（V12 迁移）。原图对象文件由接入层在事务提交后通过存储服务删除（本地磁盘或 S3 兼容对象存储），失败仅记录告警。删除后图片不可恢复，再次访问返回 `404`。
+物理删除单张图片。关联数据由数据库外键处理：`cms_image_tags` / `cms_favorites` / `cms_collection_items` / `cms_image_files` / `cms_review_logs` / `cms_home_hero_slots` 级联删除，`collections.cover_image_id` / `download_logs.image_id` / `analytics_events.image_id` 置空（V12 迁移）。原图对象文件由接入层在事务提交后通过存储服务删除（本地磁盘或 S3 兼容对象存储），失败仅记录告警。删除后图片不可恢复，再次访问返回 `404`。
 
 ### `POST /api/admin/images/batch`
 
@@ -143,6 +152,8 @@
 
 受控词表：类型只允许 `style`（风格）/ `subject`（主体）/ `color`（颜色）/ `place`（地点）。
 
+默认词表由迁移 `V13__expand_categories_and_tags.sql` 初始化：共 **102** 个词条（`style` 25、`subject` 41、`color` 16、`place` 20）；分类树共 **9** 个一级类目 + **41** 个二级分类（自然风景 / 生活方式 / 艺术与幻想 / 极简与抽象 / 人物与肖像 / 科技与游戏 为新增类目，每个二级分类都带采集检索词 `search_keyword`）。新增分类若暂未配置同 slug 的命名主题，随机命名会回退到默认主题（featured）。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `GET` | `/api/admin/tags?type=&q=` | 标签列表，`imageCount` 统计全部图片（含未上架/私有） |
@@ -152,7 +163,7 @@
 
 ## 首页主视觉
 
-门户首页首屏右侧展示的 3 张主视觉图片，存于 `home_hero_slots`（`image_id` 主键、`sort_order` 升序）。
+门户首页首屏右侧展示的 3 张主视觉图片，存于 `cms_home_hero_slots`（`image_id` 主键、`sort_order` 升序）。
 需 `home:manage` 权限点；`GET /api/admin/home-hero`、`PUT /api/admin/home-hero`。
 
 - `GET` 返回 `{ auto, maxSlots, items[] }`：`auto=true` 表示尚未人工配置，`items` 为最新上架 3 张的预览；否则 `items` 为已配置图片（按顺序）。每项含 `id, title, author, width, height, status, visibility, imageUrl`。

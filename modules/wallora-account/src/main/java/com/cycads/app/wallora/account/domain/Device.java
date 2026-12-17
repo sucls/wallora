@@ -15,11 +15,11 @@ import java.time.OffsetDateTime;
 /**
  * 游客设备（devices）：设备指纹由客户端生成，服务端校验格式后登记并记录最近活跃时间/IP。
  *
- * <p>用途是游客配额与防刷的计数主体（{@code daily_quota.scope=guest, subject_id=device_fp}）；
+ * <p>用途是游客配额与防刷的计数主体（{@code quota_daily_quota.scope=guest, subject_id=device_fp}）；
  * 设备与账号的绑定关系在登录后补记，当前不参与鉴权判定。
  */
 @Entity
-@Table(name = "devices")
+@Table(name = "sys_devices")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Device {

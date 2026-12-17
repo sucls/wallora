@@ -49,7 +49,7 @@ C 端（portal-web）使用。**浏览、详情、文件下载无需登录**；�
 
 - 成功返回 `title`、`author`、`authorUrl`、`categoryId/categoryName/categorySlug`、`width/height/ratio`、
   `dominantColor`、`license`、`licenseUrl`、`source`、`sourcePage`、`attributionRequired`、`imageUrl`、
-  `downloadUrl`（在原图签名地址后追加 `download=1`，服务端返回 `Content-Disposition: attachment`）、`tags`（`[{id, name, type}]`，可为空数组）
+  `downloadUrl`（在原图签名地址后追加 `download=1`，服务端返回 `Content-Disposition: attachment`）、`cms_tags`（`[{id, name, type}]`，可为空数组）
 - 未上架 / 非公开 / 权利不可分发统一返回 `404` + `code=42002`（不暴露资源是否存在）
 
 ## 首页主视觉

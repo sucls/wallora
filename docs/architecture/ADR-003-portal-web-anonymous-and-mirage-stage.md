@@ -52,4 +52,4 @@ portal-web 无法展示真实数据。同时参考项目 `E:/_projects/other/ima
 - **漫游画廊**：3D 透视平面承载两排相框，CSS `marqueeLeft / marqueeRight` 反向循环，悬停暂停。
 - **聚光胶卷**（3.png）：预览区支持指针拖动平移（限位）、非 passive `wheel` 缩放、双击复位；缩略片条 `scrollIntoView` 自动居中，箭头长按 420ms 后每 190ms 连发。
 
-约束保持一致：每个场景独立懒加载 chunk、只接收 `images` 与 `onSelect`、尊重 `prefers-reduced-motion`、390px 无横向溢出。导航栏 15 项在桌面端内部滚动、移动端横向滚动。
+约束保持一致：每个场景独立懒加载 chunk、只接收 `cms_images` 与 `onSelect`、尊重 `prefers-reduced-motion`、390px 无横向溢出。导航栏 15 项在桌面端内部滚动、移动端横向滚动。

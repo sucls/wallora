@@ -91,7 +91,8 @@ public class AdminImageController {
     public record SuggestionView(String name, String type, String reason) {
     }
 
-    public record TitleSuggestionView(String title, String categorySlug, String theme, String provider) {
+    public record TitleSuggestionView(String title, String categorySlug, String theme, String matchedBy,
+                                      String provider) {
     }
 
     public record ImageRowView(
@@ -163,7 +164,7 @@ public class AdminImageController {
         TitleSuggestionService.Suggestion idea =
                 titleSuggestionService.suggest(imageId, categoryId, categorySlug, exclude);
         return ApiResponse.ok(new TitleSuggestionView(
-                idea.title(), idea.categorySlug(), idea.theme(), idea.provider()));
+                idea.title(), idea.categorySlug(), idea.theme(), idea.matchedBy(), idea.provider()));
     }
 
     @GetMapping("/{id}")

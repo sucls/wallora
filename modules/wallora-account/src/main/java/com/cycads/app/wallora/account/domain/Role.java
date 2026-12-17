@@ -21,10 +21,10 @@ import java.util.regex.Pattern;
  * 角色（roles）。{@code code} 与 {@code users.role}、JWT 角色声明一致。
  *
  * <p>内置 {@code admin} / {@code user} 不可删除、权限不可修改；自定义角色可按权限点授权，
- * 权限点集合存于 {@code role_permissions}，合法性由服务层对照权限目录校验。
+ * 权限点集合存于 {@code sys_role_permissions}，合法性由服务层对照权限目录校验。
  */
 @Entity
-@Table(name = "roles")
+@Table(name = "sys_roles")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Role {
@@ -58,7 +58,7 @@ public class Role {
 
     /** 权限点集合（如 images:read / storage:manage）。 */
     @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "role_permissions", joinColumns = @JoinColumn(name = "role_code"))
+    @CollectionTable(name = "sys_role_permissions", joinColumns = @JoinColumn(name = "role_code"))
     @Column(name = "permission", nullable = false, length = 64)
     private Set<String> permissions = new LinkedHashSet<>();
 

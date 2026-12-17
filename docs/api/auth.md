@@ -24,7 +24,7 @@
 ```
 
 - `deviceFp` 由客户端生成，16–64 位字母、数字、`_`、`-`；格式不合法返回 400。
-- 设备首次出现则插入 `devices`，已存在则刷新 `last_ip` / `last_active_at`。
+- 设备首次出现则插入 `sys_devices`，已存在则刷新 `last_ip` / `last_active_at`。
 
 响应 `data`：
 

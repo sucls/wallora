@@ -64,6 +64,7 @@ import {
   type AdminTagView,
   type TagType,
 } from '../../services/tags';
+import { TITLE_MATCH_LABELS } from '../../services/titleLexicon';
 import { errorMessage } from '../../shared/format';
 
 const PAGE_SIZE = 24;
@@ -242,7 +243,9 @@ function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: De
       }),
     onSuccess: (idea) => {
       setTitleDraft(idea.title);
-      message.success(`随机命名：${idea.title}`);
+      const source = idea.matchedBy ? TITLE_MATCH_LABELS[idea.matchedBy] ?? idea.matchedBy : '';
+      const themePart = idea.theme ? `（主题 ${idea.theme}${source ? ` · ${source}` : ''}）` : '';
+      message.success(`随机命名：${idea.title}${themePart}`);
     },
     onError: (error) => message.error(errorMessage(error, '取名失败，请稍后重试')),
   });

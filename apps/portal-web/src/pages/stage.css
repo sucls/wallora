@@ -3552,3 +3552,294 @@
     animation: none !important;
   }
 }
+
+/* ---------- 16. 胶片叠影 / 17. 帧闪剧照 ---------- */
+.cinema-stack-scene,
+.flash-stack-scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+  perspective: 1600px;
+  background: radial-gradient(ellipse at center, #1a1d22 0%, #050608 100%);
+}
+
+.cinema-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6%;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.cinema-bar--top {
+  top: 0;
+  background: linear-gradient(to bottom, #000, transparent);
+}
+
+.cinema-bar--bottom {
+  bottom: 0;
+  background: linear-gradient(to top, #000, transparent);
+}
+
+.cinema-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  box-shadow: inset 0 0 220px 40px rgba(0, 0, 0, 0.9);
+}
+
+.cinema-controls {
+  position: absolute;
+  bottom: 8%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  gap: 10px;
+}
+
+.cinema-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3%;
+  z-index: 20;
+  text-align: center;
+}
+
+/* 胶片叠影：从两侧 3D 飞入 → 交错叠放 */
+.cinema-stack {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.cinema-card {
+  --cw: clamp(165px, 32cqh, 320px);
+  --ch: clamp(236px, 46cqh, 460px);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--cw);
+  height: var(--ch);
+  margin-left: calc(var(--cw) / -2);
+  margin-top: calc(var(--ch) / -2);
+  padding: 0;
+  border: 0;
+  border-radius: clamp(4px, 0.6cqh, 8px);
+  overflow: hidden;
+  background: transparent;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transform-style: preserve-3d;
+  transform-origin: center 82%;
+  will-change: transform, opacity, filter;
+  transform: translate3d(var(--ex), var(--ey), var(--ez)) rotate(var(--er)) rotateY(var(--ery)) scale(0.6);
+  opacity: 0;
+  filter: blur(12px);
+  transition: none;
+  cursor: pointer;
+}
+
+.cinema-card img,
+.flash-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cinema-card.is-entered {
+  transform: translate3d(0, 0, 0) rotate(0deg) rotateY(0deg) scale(1);
+  opacity: 1;
+  filter: blur(0);
+  transition: transform 1.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 1.2s ease, filter 1.2s ease;
+}
+
+.cinema-card.is-stacked {
+  transform: translate3d(var(--sx), var(--sy), var(--sz)) rotate(var(--sr)) scale(var(--sc, 0.9));
+  opacity: 0.98;
+  filter: blur(0);
+  transition: transform 1.2s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 1s ease, filter 1s ease;
+}
+
+.cinema-card.is-stacked:hover {
+  transform: translate3d(var(--sx), var(--sy), calc(var(--sz) + 90px)) rotate(var(--sr)) scale(1.12);
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 99 !important;
+}
+
+/* 帧闪剧照：逐张 3D 翻转升起（Y 轴翻转 + 从下方推进 + 放大）→ 扇形摊开 / 错落阶梯 */
+/* 起点不用负 Z，避免被已到位卡片在 3D 深度上遮住；翻转角度加大让 3D 更明显 */
+/* 帧闪剧照：逐张由小到大放大入场 + 背后光晕层次（无 3D 翻转）→ 扇形摊开 / 错落阶梯 */
+@keyframes cardGrowIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.16);
+    filter: blur(8px) drop-shadow(0 0 0 rgba(140, 232, 255, 0));
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(0, 18px, 0) scale(0.42);
+    filter: blur(3px) drop-shadow(0 0 26px rgba(140, 232, 255, 0.85)) drop-shadow(0 18px 34px rgba(0, 0, 0, 0.5));
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(0, 6px, 0) scale(0.8);
+    filter: blur(0) drop-shadow(0 0 20px rgba(140, 232, 255, 0.5)) drop-shadow(0 22px 40px rgba(0, 0, 0, 0.45));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0) drop-shadow(0 0 12px rgba(140, 232, 255, 0.24)) drop-shadow(0 22px 44px rgba(0, 0, 0, 0.5));
+  }
+}
+
+.flash-stack {
+  position: absolute;
+  inset: 0;
+}
+
+/* 外层只负责摊开位移与悬停，入场缩放交给内层，避免 transform 冲突 */
+.flash-card {
+  --cw: clamp(180px, 33cqh, 330px);
+  --ch: clamp(257px, 47cqh, 471px);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--cw);
+  height: var(--ch);
+  margin-left: calc(var(--cw) / -2);
+  margin-top: calc(var(--ch) / -2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform-origin: center 82%;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform 1.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  cursor: pointer;
+}
+
+/* 内层承载图片的由小到大入场动画 */
+.flash-card-inner {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: clamp(4px, 0.6cqh, 8px);
+  background: #0a0a12;
+  box-shadow: 0 26px 54px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.16), 0 0 34px rgba(140, 232, 255, 0.16);
+  opacity: 0;
+  transform: translate3d(0, 26px, 0) scale(0.16);
+  transform-origin: center center;
+  will-change: transform, opacity, filter;
+}
+
+.flash-card-inner.is-entering {
+  animation: cardGrowIn 1.1s cubic-bezier(0.33, 0, 0.67, 1) forwards;
+}
+
+.flash-card img {
+  border-radius: inherit;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.6s ease;
+}
+
+/* 图片特效：底部渐变蒙层 + 标题条 + 悬停发光边框 */
+.flash-card-shade {
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(to top, rgba(4, 4, 10, 0.92), rgba(4, 4, 10, 0.42) 45%, transparent);
+  pointer-events: none;
+}
+
+.flash-card-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 30px 12px 12px;
+  color: #fff;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+.flash-card-title strong {
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flash-card-title em {
+  font-style: normal;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.flash-card-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0 rgba(140, 232, 255, 0);
+  pointer-events: none;
+  transition: box-shadow 0.4s ease;
+}
+
+.flash-card.is-stacked {
+  transform: translate3d(var(--sx), var(--sy), 0) rotate(var(--sr)) scale(var(--sc));
+}
+
+.flash-card.is-stacked .flash-card-title {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.flash-card.is-stacked:hover {
+  transform: translate3d(var(--sx), var(--sy), 90px) rotate(var(--sr)) scale(calc(var(--sc) + 0.06));
+  box-shadow: 0 44px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.24);
+  z-index: 99 !important;
+}
+
+.flash-card.is-stacked:hover img {
+  filter: saturate(1.15) brightness(1.06);
+}
+
+.flash-card.is-stacked:hover .flash-card-ring {
+  box-shadow: inset 0 0 0 2px rgba(140, 232, 255, 0.7), inset 0 0 22px rgba(140, 232, 255, 0.28);
+}
+
+@media (max-width: 640px) {
+  .cinema-card,
+  .flash-card {
+    --cw: clamp(130px, 31cqh, 180px);
+    --ch: clamp(186px, 44cqh, 257px);
+  }
+
+  .cinema-controls {
+    bottom: 11%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinema-card,
+  .flash-card {
+    transition: none !important;
+  }
+
+  .flash-card-inner,
+  .flash-card-inner.is-entering {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -171,6 +171,23 @@ try {
   await page.waitForTimeout(500);
   assert((await page.locator('.lex-theme-card.is-active').count()) === 1, '点击主题卡后应只高亮一张');
   await page.screenshot({ path: shot('07b-title-lexicon.png') });
+
+  // 主题设置：关联分类（可绑一级类目或具体分类）与关联标签
+  await page.locator('.lex-theme-edit-btn[aria-label="设置主题 可爱"]').click();
+  await page.waitForSelector('.lex-bind-section');
+  const bindSections = await page.locator('.lex-bind-section').count();
+  assert(bindSections === 2, `主题设置应有关联分类与关联标签两段配置，实际 ${bindSections}`);
+  const bindDrawer = page.locator('.ant-drawer').last();
+  const bindText = await bindDrawer.innerText();
+  assert(bindText.includes('关联分类') && bindText.includes('关联标签'), '主题设置应展示关联分类与关联标签');
+  assert(
+    (await bindDrawer.locator('.lex-bind-list .ant-tag').count()) >= 1,
+    '已回填的可爱主题应展示关联的分类标签',
+  );
+  await page.screenshot({ path: shot('07d-theme-bindings.png') });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.lex-bind-section', { state: 'hidden' });
+
   await page.getByRole('button', { name: /预览取名/ }).click();
   await page.waitForSelector('.lex-preview-item');
   const previewCount = await page.locator('.lex-preview-item').count();

@@ -3,6 +3,8 @@ import { request } from './http';
 
 export type TitleThemeView = components['schemas']['TitleThemeView'];
 export type TitleThemeAliasView = components['schemas']['TitleThemeAliasView'];
+export type TitleThemeCategoryView = components['schemas']['TitleThemeCategoryView'];
+export type TitleThemeTagView = components['schemas']['TitleThemeTagView'];
 export type TitleTermView = components['schemas']['TitleTermView'];
 export type TitlePreviewItem = components['schemas']['TitlePreviewItem'];
 export type TitleProviderInfo = components['schemas']['TitleProviderInfo'];
@@ -26,6 +28,15 @@ export const TITLE_TERM_COLORS: Record<TitleTermKind, string> = {
   prefix: 'blue',
   suffix: 'purple',
   standalone: 'gold',
+};
+
+/** 主题命中方式（随机命名接口回传的 matchedBy）→ 中文说明。 */
+export const TITLE_MATCH_LABELS: Record<string, string> = {
+  category: '分类绑定',
+  'parent-category': '父类目绑定',
+  tag: '标签匹配',
+  legacy: '别名规则',
+  fallback: '默认主题',
 };
 
 function buildQuery(params: Record<string, string | number | undefined>): string {
@@ -56,6 +67,23 @@ export async function updateTitleTheme(
     method: 'PUT',
     body: JSON.stringify(body),
   });
+}
+
+export async function replaceThemeCategories(
+  themeKey: string,
+  categoryIds: number[],
+): Promise<TitleThemeView> {
+  return request<TitleThemeView>(
+    `/api/admin/title-lexicon/themes/${encodeURIComponent(themeKey)}/categories`,
+    { method: 'PUT', body: JSON.stringify({ categoryIds }) },
+  );
+}
+
+export async function replaceThemeTags(themeKey: string, tagIds: number[]): Promise<TitleThemeView> {
+  return request<TitleThemeView>(
+    `/api/admin/title-lexicon/themes/${encodeURIComponent(themeKey)}/tags`,
+    { method: 'PUT', body: JSON.stringify({ tagIds }) },
+  );
 }
 
 export async function listTitleTerms(

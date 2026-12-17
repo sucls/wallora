@@ -18,7 +18,7 @@ import java.util.Objects;
  * 表为空表示「自动模式」：公开接口回退为最新上架 3 张。
  */
 @Entity
-@Table(name = "home_hero_slots")
+@Table(name = "cms_home_hero_slots")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class HomeHeroSlot {

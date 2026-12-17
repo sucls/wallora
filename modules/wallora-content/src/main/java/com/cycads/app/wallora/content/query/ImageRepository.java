@@ -36,19 +36,19 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
                    i.dominant_color as dominantColor,
                    i.original_key as originalKey,
                    i.category_id  as categoryId
-              from images i
+              from cms_images i
              where i.status = 'published'
                and i.visibility = 'public'
                -- 显式 cast：原生查询里 null 参数 Postgres 无法推断类型，会报 could not determine data type
                and (cast(:categoryId as bigint) is null
                     or i.category_id = cast(:categoryId as bigint)
-                    or i.category_id in (select c2.id from categories c2
+                    or i.category_id in (select c2.id from cms_categories c2
                                           where c2.parent_id = cast(:categoryId as bigint)))
                and (cast(:keyword as text) is null
                     or i.title ilike '%' || cast(:keyword as text) || '%'
                     or coalesce(i.author, '') ilike '%' || cast(:keyword as text) || '%')
                and (cast(:tagName as text) is null
-                    or exists (select 1 from image_tags it join tags t on t.id = it.tag_id
+                    or exists (select 1 from cms_image_tags it join cms_tags t on t.id = it.tag_id
                                 where it.image_id = i.id and t.name = cast(:tagName as text)))
                and i.id < :lastId
              order by i.id desc
@@ -71,7 +71,7 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
                    i.height       as height,
                    i.dominant_color as dominantColor,
                    i.original_key as originalKey
-              from images i
+              from cms_images i
              where i.visibility = 'private'
                and (cast(:categoryId as bigint) is null or i.category_id = cast(:categoryId as bigint))
                and i.id < :lastId
@@ -85,7 +85,7 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
     /** 授权可分发且已上架的内容数，用于运营看板与投诉时的自查。 */
     @Query(value = """
             select count(*)
-              from images i
+              from cms_images i
              where i.status = 'published'
                and i.visibility = 'public'
                and (i.rights_flags ->> 'canRedistribute')::boolean is true
@@ -163,8 +163,8 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
                    i.visibility     as visibility,
                    i.created_at     as createdAt,
                    i.fetched_at     as fetchedAt
-              from images i
-              left join categories c on c.id = i.category_id
+              from cms_images i
+              left join cms_categories c on c.id = i.category_id
              where (cast(:q as text) is null
                     or i.title ilike '%' || cast(:q as text) || '%'
                     or coalesce(i.author, '') ilike '%' || cast(:q as text) || '%'
@@ -175,13 +175,13 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
                and (cast(:source as text) is null or i.source = cast(:source as text))
                and (cast(:categoryId as bigint) is null
                     or i.category_id = cast(:categoryId as bigint)
-                    or i.category_id in (select c2.id from categories c2
+                    or i.category_id in (select c2.id from cms_categories c2
                                           where c2.parent_id = cast(:categoryId as bigint)))
                and (cast(:tagId as bigint) is null
-                    or exists (select 1 from image_tags it
+                    or exists (select 1 from cms_image_tags it
                                 where it.image_id = i.id and it.tag_id = cast(:tagId as bigint)))
                and (cast(:untagged as boolean) = false
-                    or not exists (select 1 from image_tags itg where itg.image_id = i.id))
+                    or not exists (select 1 from cms_image_tags itg where itg.image_id = i.id))
                and (cast(:uncategorized as boolean) = false or i.category_id is null)
              order by i.id desc
              offset :offset rows fetch next :size rows only
@@ -199,7 +199,7 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
 
     @Query(value = """
             select count(*)
-              from images i
+              from cms_images i
              where (cast(:q as text) is null
                     or i.title ilike '%' || cast(:q as text) || '%'
                     or coalesce(i.author, '') ilike '%' || cast(:q as text) || '%'
@@ -210,13 +210,13 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
                and (cast(:source as text) is null or i.source = cast(:source as text))
                and (cast(:categoryId as bigint) is null
                     or i.category_id = cast(:categoryId as bigint)
-                    or i.category_id in (select c2.id from categories c2
+                    or i.category_id in (select c2.id from cms_categories c2
                                           where c2.parent_id = cast(:categoryId as bigint)))
                and (cast(:tagId as bigint) is null
-                    or exists (select 1 from image_tags it
+                    or exists (select 1 from cms_image_tags it
                                 where it.image_id = i.id and it.tag_id = cast(:tagId as bigint)))
                and (cast(:untagged as boolean) = false
-                    or not exists (select 1 from image_tags itg where itg.image_id = i.id))
+                    or not exists (select 1 from cms_image_tags itg where itg.image_id = i.id))
                and (cast(:uncategorized as boolean) = false or i.category_id is null)
             """, nativeQuery = true)
     long countAdminPage(@Param("q") String q,
@@ -231,7 +231,7 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
     /** 批量操作的筛选目标 ID（上限 5000，按 id 倒序）；条件与列表查询一致。 */
     @Query(value = """
             select i.id
-              from images i
+              from cms_images i
              where (cast(:q as text) is null
                     or i.title ilike '%' || cast(:q as text) || '%'
                     or coalesce(i.author, '') ilike '%' || cast(:q as text) || '%'
@@ -242,13 +242,13 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
                and (cast(:source as text) is null or i.source = cast(:source as text))
                and (cast(:categoryId as bigint) is null
                     or i.category_id = cast(:categoryId as bigint)
-                    or i.category_id in (select c2.id from categories c2
+                    or i.category_id in (select c2.id from cms_categories c2
                                           where c2.parent_id = cast(:categoryId as bigint)))
                and (cast(:tagId as bigint) is null
-                    or exists (select 1 from image_tags it
+                    or exists (select 1 from cms_image_tags it
                                 where it.image_id = i.id and it.tag_id = cast(:tagId as bigint)))
                and (cast(:untagged as boolean) = false
-                    or not exists (select 1 from image_tags itg where itg.image_id = i.id))
+                    or not exists (select 1 from cms_image_tags itg where itg.image_id = i.id))
                and (cast(:uncategorized as boolean) = false or i.category_id is null)
              order by i.id desc
              limit 5000
@@ -262,15 +262,15 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
                             @Param("untagged") boolean untagged,
                             @Param("uncategorized") boolean uncategorized);
 
-    @Query(value = "select i.status as groupKey, count(*) as count from images i group by i.status", nativeQuery = true)
+    @Query(value = "select i.status as groupKey, count(*) as count from cms_images i group by i.status", nativeQuery = true)
     List<GroupCountRow> countByStatus();
 
-    @Query(value = "select i.visibility as groupKey, count(*) as count from images i group by i.visibility", nativeQuery = true)
+    @Query(value = "select i.visibility as groupKey, count(*) as count from cms_images i group by i.visibility", nativeQuery = true)
     List<GroupCountRow> countByVisibility();
 
     @Query(value = """
             select i.source as groupKey, count(*) as count
-              from images i
+              from cms_images i
              group by i.source
              order by count(*) desc, i.source asc
             """, nativeQuery = true)
@@ -278,11 +278,11 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
 
     @Query(value = """
             select count(*)
-              from images i
-             where not exists (select 1 from image_tags it where it.image_id = i.id)
+              from cms_images i
+             where not exists (select 1 from cms_image_tags it where it.image_id = i.id)
             """, nativeQuery = true)
     long countUntagged();
 
-    @Query(value = "select count(*) from images i where i.category_id is null", nativeQuery = true)
+    @Query(value = "select count(*) from cms_images i where i.category_id is null", nativeQuery = true)
     long countUncategorized();
 }

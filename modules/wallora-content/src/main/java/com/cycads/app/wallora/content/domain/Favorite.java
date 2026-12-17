@@ -16,7 +16,7 @@ import java.time.OffsetDateTime;
  * 用户收藏。仅登录用户可产生收藏；游客浏览与下载不需要登录（方案 5.3）。
  */
 @Entity
-@Table(name = "favorites")
+@Table(name = "cms_favorites")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Favorite {

@@ -20,7 +20,7 @@ import java.util.Set;
  * <p>同一主题同类型下词条不可重复（数据库唯一约束兜底）；停用词条不参与生成。
  */
 @Entity
-@Table(name = "title_terms")
+@Table(name = "cms_title_terms")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TitleTerm {

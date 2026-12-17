@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 标题建议服务：编排可插拔的 {@link TitleSuggestionProvider}，统一解析分类/图片上下文并做库内去重。
@@ -31,11 +32,12 @@ public class TitleSuggestionService {
 
     private final ImageRepository imageRepository;
     private final CategoryRepository categoryRepository;
+    private final TagService tagService;
     private final Map<String, TitleSuggestionProvider> providers;
     private final String configuredProviderKey;
 
-    /** 建议结果：标题、命中的分类 slug、主题词库与提供方标识。 */
-    public record Suggestion(String title, String categorySlug, String theme, String provider) {
+    /** 建议结果：标题、命中的分类 slug、主题词库、主题命中方式与提供方标识。 */
+    public record Suggestion(String title, String categorySlug, String theme, String matchedBy, String provider) {
     }
 
     /** 提供方信息：当前生效的提供方与已注册的提供方列表。 */
@@ -45,10 +47,12 @@ public class TitleSuggestionService {
     public TitleSuggestionService(
             ImageRepository imageRepository,
             CategoryRepository categoryRepository,
+            TagService tagService,
             List<TitleSuggestionProvider> providers,
             @Value("${wallora.title-suggestion.provider:lexicon}") String configuredProviderKey) {
         this.imageRepository = imageRepository;
         this.categoryRepository = categoryRepository;
+        this.tagService = tagService;
         Map<String, TitleSuggestionProvider> registered = new LinkedHashMap<>();
         if (providers != null) {
             for (TitleSuggestionProvider provider : providers) {
@@ -70,8 +74,14 @@ public class TitleSuggestionService {
         Long effectiveCategoryId = categoryId != null ? categoryId : (image != null ? image.getCategoryId() : null);
         Category category = effectiveCategoryId == null
                 ? null : categoryRepository.findById(effectiveCategoryId).orElse(null);
+        Long parentCategoryId = category != null ? category.getParentId() : null;
         String slug = category != null ? category.getSlug() : blankToNull(categorySlug);
         String name = category != null ? category.getName() : null;
+        List<Long> tagIds = image == null ? List.of() : tagService.tagsOfImage(image.getId()).stream()
+                .map(ImageTagInfo::id)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
         String current = blankToNull(exclude);
         if (current == null && image != null) {
             current = blankToNull(image.getTitle());
@@ -80,8 +90,10 @@ public class TitleSuggestionService {
                 imageId,
                 image != null ? image.getOriginalKey() : null,
                 effectiveCategoryId,
+                parentCategoryId,
                 slug,
                 name,
+                tagIds,
                 current);
         TitleSuggestionProvider provider = activeProvider();
         String skip = current == null ? "" : current;
@@ -103,7 +115,7 @@ public class TitleSuggestionService {
                 if (resolvedTheme == null || resolvedTheme.isBlank()) {
                     resolvedTheme = resolvedSlug;
                 }
-                return new Suggestion(title, resolvedSlug, resolvedTheme, provider.key());
+                return new Suggestion(title, resolvedSlug, resolvedTheme, candidate.matchedBy(), provider.key());
             }
         }
         throw new BusinessException(ErrorCode.BAD_REQUEST,

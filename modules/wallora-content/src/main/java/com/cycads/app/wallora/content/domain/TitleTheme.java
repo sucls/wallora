@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * 生成逻辑只读取启用主题下启用的词条。
  */
 @Entity
-@Table(name = "title_themes")
+@Table(name = "cms_title_themes")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TitleTheme {

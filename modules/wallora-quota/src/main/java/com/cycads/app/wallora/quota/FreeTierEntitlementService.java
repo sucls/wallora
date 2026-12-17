@@ -6,7 +6,7 @@ import org.springframework.stereotype.Service;
 /**
  * 首版实现：所有人都是 free 档，仅按登录状态区分额度。
  *
- * <p>阶段 5 接入会员后，替换为查询 memberships 的实现即可；
+ * <p>阶段 5 接入会员后，替换为查询 quota_memberships 的实现即可；
  * 届时需同时读取 {@code quota_exceeded} 埋点来决定把付费点卡在哪一档。
  */
 @Service

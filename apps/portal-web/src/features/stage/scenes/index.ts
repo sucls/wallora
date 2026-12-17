@@ -3,6 +3,7 @@ import {
   Aperture,
   BookOpen,
   Box,
+  Clapperboard,
   Film,
   Focus,
   GalleryHorizontal,
@@ -15,6 +16,7 @@ import {
   Shapes,
   Sparkles,
   Spline,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import type { SceneProps } from './types';
@@ -181,5 +183,25 @@ export const SCENES: SceneMeta[] = [
     accent: '#ff4d8d',
     icon: Heart,
     Component: lazy(() => import('./HeartScene')),
+  },
+  {
+    id: 'cinema-stack',
+    name: '胶片叠影',
+    en: 'Cinema Stack',
+    desc: '剧照从左右两侧 3D 飞入并逐渐清晰，全部到场后左右交叉叠放成一摞，共 10 张；可重播、重新交错，悬停时当前一张抬起发光。',
+    tag: '3D 飞入 · 左右交叉',
+    accent: '#ffb066',
+    icon: Clapperboard,
+    Component: lazy(() => import('./CinemaStackScene')),
+  },
+  {
+    id: 'flash-stack',
+    name: '帧闪剧照',
+    en: 'Flash Frames',
+    desc: '十七张剧照逐张加载、由小到大放大入场并带背后光晕，全部到齐后摊开——默认扇形展开，可切到错落阶梯；可重播换一批、重新摊开，悬停时当前一张抬起并发光。',
+    tag: '由小放大 · 扇形摊开',
+    accent: '#8ce8ff',
+    icon: Zap,
+    Component: lazy(() => import('./FlashStackScene')),
   },
 ];

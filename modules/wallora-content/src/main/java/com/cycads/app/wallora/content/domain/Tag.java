@@ -20,7 +20,7 @@ import java.util.Set;
  * <p>类型是受控枚举：{@code style | subject | color | place}；同名标签可跨类型存在。
  */
 @Entity
-@Table(name = "tags")
+@Table(name = "cms_tags")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Tag {

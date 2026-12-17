@@ -23,7 +23,7 @@ import java.util.Set;
 /**
  * 管理端用户与角色服务。
  *
- * <p>角色存于 {@code roles} / {@code role_permissions}：内置 {@code admin}（全部权限，不可删除、权限不可改）
+ * <p>角色存于 {@code sys_roles} / {@code sys_role_permissions}：内置 {@code admin}（全部权限，不可删除、权限不可改）
  * 与 {@code user}（C 端，无管理端权限），可创建自定义角色并按权限点授权；用户通过 {@code users.role}
  * 关联角色编码。关键保护：管理员不能修改自己的角色/状态（可改昵称），系统始终至少保留一个启用的管理员。
  */

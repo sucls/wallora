@@ -3204,6 +3204,21 @@ body {
   color: #0f172a;
 }
 
+.lex-bind-section {
+  margin-top: 4px;
+  margin-bottom: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.lex-bind-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 24px;
+  margin-top: 8px;
+}
+
 .lex-alias-section {
   margin-top: 4px;
   padding-top: 14px;

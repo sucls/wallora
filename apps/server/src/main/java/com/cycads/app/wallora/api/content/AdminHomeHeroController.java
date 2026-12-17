@@ -16,7 +16,7 @@ import java.util.List;
 /**
  * 管理端 · 首页主视觉：配置门户首页首屏右侧展示的 3 张图片。
  *
- * <p>配置存于 home_hero_slots（按 sort_order 升序展示）；未配置时公开接口自动取最新上架 3 张。
+ * <p>配置存于 cms_home_hero_slots（按 sort_order 升序展示）；未配置时公开接口自动取最新上架 3 张。
  */
 @RestController
 @RequestMapping("/api/admin/home-hero")

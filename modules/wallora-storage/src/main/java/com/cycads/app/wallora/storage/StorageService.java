@@ -35,7 +35,7 @@ public interface StorageService {
     /** 是否存在。 */
     boolean exists(String key);
 
-    /** 提供方标识，写入 image_files.storage_provider。 */
+    /** 提供方标识，写入 cms_image_files.storage_provider。 */
     String provider();
 
     /**

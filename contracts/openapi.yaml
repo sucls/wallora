@@ -709,6 +709,50 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/themes/{themeKey}/categories:
+    put:
+      tags: [admin-title-lexicon]
+      summary: 整体替换主题关联的分类（可传一级类目或二级分类 ID；空数组解除全部关联）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: themeKey, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleThemeCategoryBindingRequest' }
+      responses:
+        '200':
+          description: 更新后的主题（含关联分类与标签）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleThemeResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/title-lexicon/themes/{themeKey}/tags:
+    put:
+      tags: [admin-title-lexicon]
+      summary: 整体替换主题关联的标签（标签 ID；空数组解除全部关联）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: themeKey, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleThemeTagBindingRequest' }
+      responses:
+        '200':
+          description: 更新后的主题（含关联分类与标签）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleThemeResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/admin/title-lexicon/terms:
     get:
       tags: [admin-title-lexicon]
@@ -1806,6 +1850,11 @@ components:
         title: { type: string }
         categorySlug: { type: string, nullable: true }
         theme: { type: string, nullable: true }
+        matchedBy:
+          type: string
+          nullable: true
+          enum: [category, parent-category, tag, legacy, fallback]
+          description: 主题命中方式（分类绑定 / 父类目绑定 / 标签匹配 / 别名规则 / 默认主题）
         provider: { type: string, nullable: true }
     AdminImageTitleSuggestionResponse:
       type: object
@@ -2029,9 +2078,40 @@ components:
         id: { type: integer, format: int64 }
         alias: { type: string }
         themeKey: { type: string }
+    TitleThemeCategoryView:
+      type: object
+      required: [id, name, slug, root]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        parentId: { type: integer, format: int64, nullable: true }
+        parentName: { type: string, nullable: true }
+        root: { type: boolean, description: 是否为一级类目 }
+    TitleThemeTagView:
+      type: object
+      required: [id, name, type]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        type: { type: string, enum: [style, subject, color, place] }
+    TitleThemeCategoryBindingRequest:
+      type: object
+      required: [categoryIds]
+      properties:
+        categoryIds:
+          type: array
+          items: { type: integer, format: int64 }
+    TitleThemeTagBindingRequest:
+      type: object
+      required: [tagIds]
+      properties:
+        tagIds:
+          type: array
+          items: { type: integer, format: int64 }
     TitleThemeView:
       type: object
-      required: [themeKey, name, standalonePercent, enabled, sort, prefixCount, suffixCount, standaloneCount, aliases]
+      required: [themeKey, name, standalonePercent, enabled, sort, prefixCount, suffixCount, standaloneCount, aliases, categories, tags]
       properties:
         themeKey: { type: string }
         name: { type: string }
@@ -2044,6 +2124,12 @@ components:
         aliases:
           type: array
           items: { $ref: '#/components/schemas/TitleThemeAliasView' }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/TitleThemeCategoryView' }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/TitleThemeTagView' }
     TitleThemeCreateRequest:
       type: object
       required: [themeKey, name]

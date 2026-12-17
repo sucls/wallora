@@ -30,7 +30,7 @@ import java.util.Objects;
  * <p>只开放 getter（Lombok @Getter），不开放 setter：状态与校验都走领域方法，避免绕过规则。
  */
 @Entity
-@Table(name = "images")
+@Table(name = "cms_images")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Image {

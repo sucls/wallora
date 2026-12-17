@@ -30,7 +30,7 @@ import java.util.Map;
  * </ul>
  */
 @Entity
-@Table(name = "sources")
+@Table(name = "ingest_sources")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SourceEntity {

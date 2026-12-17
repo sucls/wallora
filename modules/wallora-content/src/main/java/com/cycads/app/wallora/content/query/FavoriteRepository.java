@@ -37,8 +37,8 @@ public interface FavoriteRepository extends JpaRepository<Favorite, Long> {
                    i.dominant_color as dominantColor,
                    i.original_key as originalKey,
                    i.category_id  as categoryId
-              from favorites f
-              join images i on i.id = f.image_id
+              from cms_favorites f
+              join cms_images i on i.id = f.image_id
              where f.user_id = :userId
                and i.status = 'published'
                and i.visibility = 'public'

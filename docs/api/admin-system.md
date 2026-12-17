@@ -5,7 +5,7 @@
 ## 权限模型（RBAC）
 
 - 权限点目录由后端 `PermissionCatalog` 定义（代码内置，接口动态读取）：`dashboard:view`、`images:read`、`images:write`、`images:batch`、`categories:manage`、`tags:manage`、`title-lexicon:manage`、`sources:manage`、`ingest:read`、`ingest:run`、`users:manage`、`roles:manage`、`storage:manage`；
-- `roles` 表存角色（`code` 主键、`name`、`description`、`built_in`、`sort`），`role_permissions` 存角色权限点；内置 `admin`（全部权限，不可删除、权限不可改）与 `user`（无管理端权限）；
+- `sys_roles` 表存角色（`code` 主键、`name`、`description`、`built_in`、`sort`），`sys_role_permissions` 存角色权限点；内置 `admin`（全部权限，不可删除、权限不可改）与 `user`（无管理端权限）；
 - `users.role` 关联角色 `code`；JWT 中携带角色声明，`/api/v1/auth/me` 返回 `permissions: string[]`（管理端据此过滤菜单/页面）；
 - `GET /api/admin/**` 由 Spring Security 要求已登录，`PermissionInterceptor` 读取方法/类上的 `@RequirePermission({...})`（any-of）；**未声明的管理接口默认 403 拒绝**；缺权限返回 `403 {"code":40300,"message":"缺少权限: ..."}`；
 - 前端菜单与路由按权限点隐藏/守卫，仅作体验优化，后端始终强制校验。

@@ -57,7 +57,7 @@ class LiveAuthTest {
         assertThat(registered.refreshToken()).isNotBlank();
 
         String storedHash = jdbc.queryForObject(
-                "select password_hash from users where id = ?", String.class, registered.userId());
+                "select password_hash from sys_users where id = ?", String.class, registered.userId());
         assertThat(storedHash).startsWith("$argon2id$").doesNotContain("live-secret-123");
         assertThat(registered.accessToken()).doesNotContain("live-secret-123");
 
@@ -84,7 +84,7 @@ class LiveAuthTest {
         AuthService.AuthTokens guest = authService.guest(deviceFp, "127.0.0.1");
         assertThat(guest.role()).isEqualTo("guest");
         Integer devices = jdbc.queryForObject(
-                "select count(*) from devices where device_fp = ?", Integer.class, deviceFp);
+                "select count(*) from sys_devices where device_fp = ?", Integer.class, deviceFp);
         assertThat(devices).isEqualTo(1);
     }
 
@@ -112,12 +112,12 @@ class LiveAuthTest {
         // 存量 BCrypt 哈希仍可登录，并在登录成功后自动升级为 Argon2id
         String legacyEmail = "legacy-" + System.nanoTime() + "@example.test";
         AuthService.AuthTokens created = authService.register(legacyEmail, null, "legacy-pass-123", null);
-        jdbc.update("update users set password_hash = ? where id = ?",
+        jdbc.update("update sys_users set password_hash = ? where id = ?",
                 new BCryptPasswordEncoder().encode("legacy-pass-123"), created.userId());
         AuthService.AuthTokens loggedIn = authService.login(legacyEmail, "legacy-pass-123");
         assertThat(loggedIn.userId()).isEqualTo(created.userId());
         String upgraded = jdbc.queryForObject(
-                "select password_hash from users where id = ?", String.class, created.userId());
+                "select password_hash from sys_users where id = ?", String.class, created.userId());
         assertThat(upgraded).startsWith("$argon2id$");
     }
 

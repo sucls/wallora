@@ -72,15 +72,15 @@ class LiveDeclarativeApiTest {
         assertThat(summary.failed()).isLessThanOrEqualTo(summary.discovered());
 
         Integer images = jdbc.queryForObject(
-                "select count(*) from images where source = ?", Integer.class, SOURCE);
+                "select count(*) from cms_images where source = ?", Integer.class, SOURCE);
         Integer sources = jdbc.queryForObject(
-                "select count(*) from sources where name = ? and config <> '{}'::jsonb", Integer.class, SOURCE);
+                "select count(*) from ingest_sources where name = ? and config <> '{}'::jsonb", Integer.class, SOURCE);
         System.out.println("[LIVE decl] images=" + images + " dbConfiguredSources=" + sources);
         assertThat(images).isPositive();
         assertThat(sources).isEqualTo(1);
 
         String rights = jdbc.queryForObject(
-                "select rights_flags::text from images where source = ? order by id limit 1", String.class, SOURCE);
+                "select rights_flags::text from cms_images where source = ? order by id limit 1", String.class, SOURCE);
         assertThat(rights).contains("canRedistribute").contains("true");
     }
 

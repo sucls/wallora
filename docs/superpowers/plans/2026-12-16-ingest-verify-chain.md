@@ -559,7 +559,7 @@ create table if not exists ingest_check_configs (
 );
 
 -- 新增权限点同步授予内置管理员角色（其余角色由运营在角色管理中自行勾选）
-insert into role_permissions (role_code, permission) values
+insert into sys_role_permissions (role_code, permission) values
     ('admin', 'ingest:checks-manage')
 on conflict (role_code, permission) do nothing;
 ```

@@ -1431,6 +1431,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/title-lexicon/themes/{themeKey}/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 整体替换主题关联的分类（可传一级类目或二级分类 ID；空数组解除全部关联） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    themeKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TitleThemeCategoryBindingRequest"];
+                };
+            };
+            responses: {
+                /** @description 更新后的主题（含关联分类与标签） */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleThemeResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/title-lexicon/themes/{themeKey}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 整体替换主题关联的标签（标签 ID；空数组解除全部关联） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    themeKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TitleThemeTagBindingRequest"];
+                };
+            };
+            responses: {
+                /** @description 更新后的主题（含关联分类与标签） */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TitleThemeResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/title-lexicon/terms": {
         parameters: {
             query?: never;
@@ -2987,6 +3079,11 @@ export interface components {
             title: string;
             categorySlug?: string | null;
             theme?: string | null;
+            /**
+             * @description 主题命中方式（分类绑定 / 父类目绑定 / 标签匹配 / 别名规则 / 默认主题）
+             * @enum {string|null}
+             */
+            matchedBy?: "category" | "parent-category" | "tag" | "legacy" | "fallback" | null;
             provider?: string | null;
         };
         AdminImageTitleSuggestionResponse: {
@@ -3175,6 +3272,30 @@ export interface components {
             alias: string;
             themeKey: string;
         };
+        TitleThemeCategoryView: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            slug: string;
+            /** Format: int64 */
+            parentId?: number | null;
+            parentName?: string | null;
+            /** @description 是否为一级类目 */
+            root: boolean;
+        };
+        TitleThemeTagView: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @enum {string} */
+            type: "style" | "subject" | "color" | "place";
+        };
+        TitleThemeCategoryBindingRequest: {
+            categoryIds: number[];
+        };
+        TitleThemeTagBindingRequest: {
+            tagIds: number[];
+        };
         TitleThemeView: {
             themeKey: string;
             name: string;
@@ -3188,6 +3309,8 @@ export interface components {
             /** Format: int64 */
             standaloneCount: number;
             aliases: components["schemas"]["TitleThemeAliasView"][];
+            categories: components["schemas"]["TitleThemeCategoryView"][];
+            tags: components["schemas"]["TitleThemeTagView"][];
         };
         TitleThemeCreateRequest: {
             themeKey: string;

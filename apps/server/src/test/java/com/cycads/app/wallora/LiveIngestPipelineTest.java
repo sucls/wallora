@@ -35,11 +35,11 @@ class LiveIngestPipelineTest {
         assertThat(summary.failed()).isLessThanOrEqualTo(summary.discovered());
 
         Integer images = jdbc.queryForObject(
-                "select count(*) from images where source = 'cleveland'", Integer.class);
+                "select count(*) from cms_images where source = 'cleveland'", Integer.class);
         Integer batches = jdbc.queryForObject(
                 "select count(*) from ingest_batches", Integer.class);
         Integer sources = jdbc.queryForObject(
-                "select count(*) from sources where name = 'cleveland'", Integer.class);
+                "select count(*) from ingest_sources where name = 'cleveland'", Integer.class);
         System.out.println("[LIVE pipeline] images=" + images + " batches=" + batches + " sources=" + sources);
 
         assertThat(images).isPositive();
@@ -47,10 +47,10 @@ class LiveIngestPipelineTest {
         assertThat(sources).isEqualTo(1);
 
         String origKey = jdbc.queryForObject(
-                "select original_key from images where source = 'cleveland' order by id limit 1", String.class);
+                "select original_key from cms_images where source = 'cleveland' order by id limit 1", String.class);
         assertThat(origKey).startsWith("images/cleveland/").endsWith("/original.jpg");
         String rights = jdbc.queryForObject(
-                "select rights_flags::text from images where source = 'cleveland' order by id limit 1", String.class);
+                "select rights_flags::text from cms_images where source = 'cleveland' order by id limit 1", String.class);
         System.out.println("[LIVE pipeline] origKey=" + origKey + " rights=" + rights);
         assertThat(rights).contains("canRedistribute").contains("true");
     }

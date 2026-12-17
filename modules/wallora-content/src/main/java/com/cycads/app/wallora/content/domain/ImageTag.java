@@ -15,13 +15,13 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 
 /**
- * 图片与标签的关联（{@code image_tags}）。
+ * 图片与标签的关联（{@code cms_image_tags}）。
  *
  * <p>联合主键 {@code (image_id, tag_id)}；{@code origin=auto} 表示管道自动写入（如采集归一化或后续 CLIP 打标），
  * {@code manual} 表示人工维护。本轮只负责写入与公开查询，站点选择器提取/后台手工打标待后续接入。
  */
 @Entity
-@Table(name = "image_tags")
+@Table(name = "cms_image_tags")
 @IdClass(ImageTag.Key.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

@@ -1,6 +1,6 @@
 // UI 冒烟：用本机 Edge（Chromium 内核）无头运行 portal-web 全流程：
 // 匿名首页 → 灯箱 → 收藏触发登录 → 注册并自动完成收藏 → 我的收藏 → 探索/搜索/分类
-// → 幻映秀场 15 个场景交互 → 退出登录后收藏页拦截 → 移动端溢出检查。
+// → 幻映秀场 17 个场景交互 → 退出登录后收藏页拦截 → 移动端溢出检查。
 // 用法：先启动服务端（含本地素材）与 `npm run dev`，再执行 `npm run smoke:ui`。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,9 +36,9 @@ try {
   const heroCards = await page.locator('.hero-card').count();
   check('首页匿名可访问并展示壁纸', heroCards >= 3, `hero=${heroCards}`);
   const homeStats = (await page.locator('.hero-stats').innerText()).replace(/\s+/g, ' ');
-  check('首页展示的特效数量与场景注册表一致', homeStats.includes('15 种观赏特效'), homeStats);
+  check('首页展示的特效数量与场景注册表一致', homeStats.includes('17 种观赏特效'), homeStats);
   const marqueeNames = await page.locator('.marquee-chip').allInnerTexts();
-  check('首页走马灯列出全部场景', new Set(marqueeNames).size === 15, `${new Set(marqueeNames).size} 个`);
+  check('首页走马灯列出全部场景', new Set(marqueeNames).size === 17, `${new Set(marqueeNames).size} 个`);
   await page.waitForTimeout(700);
   await page.screenshot({ path: shot('01-home.png') });
 
@@ -121,7 +121,7 @@ try {
   check('按标签筛选生效（动漫）', tagTiles > 0 && tagFilterChip >= 1, `${tagTiles} 张`);
   await page.screenshot({ path: shot('07c-explore-tag.png') });
 
-  // 5. 幻映秀场十五个场景
+  // 5. 幻映秀场十七个场景
   await page.goto(`${baseUrl}/stage`, { waitUntil: 'networkidle' });
   await page.waitForSelector('.stage-canvas-inner', { timeout: 15000 });
   const sceneOrder = [
@@ -140,6 +140,8 @@ try {
     ['film', '流光胶片'],
     ['kaleido', '万花棱镜'],
     ['heart', '心之引力'],
+    ['cinema-stack', '胶片叠影'],
+    ['flash-stack', '帧闪剧照'],
   ];
   for (const [index, [id, name]] of sceneOrder.entries()) {
     await page.locator('.stage-nav-item').nth(index).click();
@@ -346,6 +348,79 @@ try {
   const afterFilm = await page.locator('.film-index').innerText();
   check('流光胶片可切换下一张', beforeFilm !== afterFilm, `${beforeFilm} → ${afterFilm}`);
 
+  // 新增场景：胶片叠影（3D 飞入 + 交错叠放）与帧闪剧照（闪烁定格 + 扇形/阶梯摊开）
+  await page.goto(`${baseUrl}/stage?scene=cinema-stack`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.cinema-card');
+  const cinemaCount = await page.locator('.cinema-card').count();
+  check('胶片叠影十张剧照就位', cinemaCount === 10, `${cinemaCount} 张`);
+  await page.waitForFunction(
+    () => document.querySelectorAll('.cinema-card.is-stacked').length === 10,
+    null,
+    { timeout: 20000 },
+  );
+  check('胶片叠影完成左右交叉叠放', (await page.locator('.cinema-card.is-stacked').count()) === 10);
+  await page.screenshot({ path: shot('stage-cinema-stacked.png') });
+  await page.getByRole('button', { name: /重播/ }).click();
+  await page.waitForTimeout(250);
+  const cinemaReplay = await page.locator('.cinema-card.is-stacked').count();
+  check('胶片叠影重播会重置叠放', cinemaReplay === 0, `stacked=${cinemaReplay}`);
+  await page.getByRole('button', { name: /重新交错/ }).click();
+  await page.waitForTimeout(150);
+  const cinemaRestack = await page.locator('.cinema-card.is-stacked').count();
+  check('胶片叠影可重新交错', cinemaRestack === 0, `stacked=${cinemaRestack}`);
+
+  await page.goto(`${baseUrl}/stage?scene=flash-stack`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.flash-card');
+  const flashCount = await page.locator('.flash-card').count();
+  check('帧闪剧照十七张剧照就位', flashCount === 17, `${flashCount} 张`);
+  // 串行加载：初期只有第一张设置了 src；3D 入场用 matrix3d
+  await page.waitForSelector('.flash-card-inner.is-entering');
+  const earlySrc = await page.locator('.flash-card img[src]').count();
+  check('帧闪剧照逐张加载（首批仅第一张）', earlySrc <= 3, `srcSet=${earlySrc}`);
+  const enteringScale = await page.locator('.flash-card-inner.is-entering').first().evaluate((el) => {
+    const anim = el.getAnimations()[0];
+    if (!anim) return 1;
+    anim.pause();
+    anim.currentTime = 550;
+    const scale = new DOMMatrixReadOnly(getComputedStyle(el).transform).a;
+    anim.finish();
+    return scale;
+  });
+  check('帧闪剧照入场由小到大放大', enteringScale > 0.3 && enteringScale < 1, `scale=${enteringScale.toFixed(2)}`);
+  await page.waitForFunction(
+    () => document.querySelectorAll('.flash-card.is-stacked').length === 17,
+    null,
+    { timeout: 60000 },
+  );
+  check('帧闪剧照全部入场并扇形摊开', (await page.locator('.flash-card.is-stacked').count()) === 17);
+  await page.waitForTimeout(500); // 等标题条 0.4s 淡入完成
+  const flashTitleOpacity = await page.locator('.flash-card-title').first().evaluate((el) => getComputedStyle(el).opacity);
+  check('帧闪剧照卡片显示标题条', Number(flashTitleOpacity) > 0.8, `opacity=${flashTitleOpacity}`);
+  await page.screenshot({ path: shot('stage-flash-stacked.png') });
+  // 切换到错落阶梯排列
+  await page.getByRole('button', { name: /扇形摊开/ }).click();
+  await page.waitForFunction(
+    () => document.querySelectorAll('.flash-card.is-stacked').length === 17,
+    null,
+    { timeout: 60000 },
+  );
+  const patternLabel = await page.locator('.cinema-controls').innerText();
+  check('帧闪剧照可切换到错落阶梯', patternLabel.includes('错落阶梯'));
+  await page.screenshot({ path: shot('stage-flash-stagger.png') });
+  // 重播：重置摊开 + 从图片集换一批
+  const beforeTitles = await page.locator('.flash-card-title strong').allInnerTexts();
+  await page.getByRole('button', { name: /重播/ }).click();
+  await page.waitForTimeout(250);
+  const flashReplay = await page.locator('.flash-card.is-stacked').count();
+  check('帧闪剧照重播会重置摊开', flashReplay === 0, `stacked=${flashReplay}`);
+  await page.waitForFunction(
+    () => document.querySelectorAll('.flash-card.is-stacked').length === 17,
+    null,
+    { timeout: 60000 },
+  );
+  const afterTitles = await page.locator('.flash-card-title strong').allInnerTexts();
+  check('帧闪剧照重播从图片集换一批', beforeTitles.join() !== afterTitles.join(), `${beforeTitles[0]} → ${afterTitles[0]}`);
+
   await page.goto(`${baseUrl}/stage?scene=kaleido`, { waitUntil: 'networkidle' });
   await page.waitForSelector('.kaleido-cell');
   const beforeShape = await page.locator('.kaleido-cell').first().getAttribute('class');
@@ -412,6 +487,8 @@ try {
   });
   mobilePage.on('pageerror', (err) => consoleErrors.push(`pageerror: ${err.message}`));
   await mobilePage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' });
+  // 移动端首屏下方图片为懒加载，先滚到图片区再断言加载与溢出
+  await mobilePage.locator('.tile').first().scrollIntoViewIfNeeded();
   await mobilePage.waitForSelector('.tile img.is-loaded', { timeout: 15000 });
   await mobilePage.waitForTimeout(800);
   const homeOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

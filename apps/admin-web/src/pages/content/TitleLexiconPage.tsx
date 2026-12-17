@@ -24,6 +24,7 @@ import {
   Switch,
   Table,
   Tag,
+  TreeSelect,
   Typography,
   type TableProps,
 } from 'antd';
@@ -31,6 +32,8 @@ import { useMemo, useState } from 'react';
 import PageHeader from '../../components/PageHeader';
 import { useTableScrollY } from '../../hooks/useTableScrollY';
 import { errorMessage } from '../../shared/format';
+import { listCategories } from '../../services/categories';
+import { TAG_TYPE_LABELS, listTags, type TagType } from '../../services/tags';
 import {
   TITLE_TERM_COLORS,
   TITLE_TERM_KINDS,
@@ -44,6 +47,8 @@ import {
   listTitleTerms,
   listTitleThemes,
   previewTitleNames,
+  replaceThemeCategories,
+  replaceThemeTags,
   updateTitleTerm,
   updateTitleTheme,
   type TitlePreviewItem,
@@ -98,6 +103,14 @@ export default function TitleLexiconPage() {
     queryKey: ['title-providers'],
     queryFn: getTitleProviders,
   });
+  const categoriesQuery = useQuery({
+    queryKey: ['categories'],
+    queryFn: listCategories,
+  });
+  const tagsQuery = useQuery({
+    queryKey: ['tags'],
+    queryFn: () => listTags(),
+  });
   const termsQuery = useQuery({
     queryKey: ['title-terms', { themeKey: selectedTheme, kind: kindFilter, q: keyword.trim() }],
     queryFn: () =>
@@ -114,6 +127,36 @@ export default function TitleLexiconPage() {
     () => new Map(themes.map((theme) => [theme.themeKey, theme])),
     [themes],
   );
+
+  // 关联分类：一级类目作为父节点，二级分类作为子节点（均可单选/多选绑定）
+  const categoryTreeData = useMemo(() => {
+    const categories = categoriesQuery.data ?? [];
+    return categories
+      .filter((category) => category.parentId == null)
+      .map((root) => ({
+        value: root.id,
+        title: `${root.name}（类目）`,
+        children: categories
+          .filter((child) => child.parentId === root.id)
+          .map((child) => ({
+            value: child.id,
+            title: child.name,
+          })),
+      }));
+  }, [categoriesQuery.data]);
+
+  const tagSelectOptions = useMemo(() => {
+    const tags = tagsQuery.data ?? [];
+    const order: TagType[] = ['style', 'subject', 'color', 'place'];
+    return order
+      .map((type) => ({
+        label: TAG_TYPE_LABELS[type],
+        options: tags
+          .filter((tag) => tag.type === type)
+          .map((tag) => ({ value: tag.id, label: tag.name })),
+      }))
+      .filter((group) => group.options.length > 0);
+  }, [tagsQuery.data]);
 
   const invalidateLexicon = () => {
     void queryClient.invalidateQueries({ queryKey: ['title-themes'] });
@@ -203,6 +246,26 @@ export default function TitleLexiconPage() {
       invalidateLexicon();
     },
     onError: (error) => message.error(errorMessage(error, '删除别名失败')),
+  });
+
+  const replaceCategoriesMutation = useMutation({
+    mutationFn: (vars: { themeKey: string; categoryIds: number[] }) =>
+      replaceThemeCategories(vars.themeKey, vars.categoryIds),
+    onSuccess: (updated) => {
+      message.success(`主题「${updated.name}」的关联分类已更新`);
+      invalidateLexicon();
+    },
+    onError: (error) => message.error(errorMessage(error, '保存关联分类失败')),
+  });
+
+  const replaceTagsMutation = useMutation({
+    mutationFn: (vars: { themeKey: string; tagIds: number[] }) =>
+      replaceThemeTags(vars.themeKey, vars.tagIds),
+    onSuccess: (updated) => {
+      message.success(`主题「${updated.name}」的关联标签已更新`);
+      invalidateLexicon();
+    },
+    onError: (error) => message.error(errorMessage(error, '保存关联标签失败')),
   });
 
   const previewMutation = useMutation({
@@ -396,7 +459,7 @@ export default function TitleLexiconPage() {
       <PageHeader
         title="命名词库"
         titleId="title-lexicon-title"
-        description="图片「随机命名」使用的氛围词库，已从代码迁移到数据库。按主题维护修饰意象、主体名词与独立标题，调整独立标题概率与别名；改动即时生效。以后接入第三方命名 API 或按图调用 AI 取名时，词库仍作为默认与兜底。"
+        description="图片「随机命名」使用的氛围词库，已从代码迁移到数据库。按主题维护修饰意象、主体名词与独立标题，调整独立标题概率与别名，并可为主题绑定关联分类（一级类目或具体分类）与关联标签；匹配顺序：直属分类 → 父类目 → 标签加权 → 别名 → 默认主题，改动即时生效。"
         extra={
           <>
             {activeProvider ? (
@@ -410,6 +473,8 @@ export default function TitleLexiconPage() {
                 void themesQuery.refetch();
                 void termsQuery.refetch();
                 void providersQuery.refetch();
+                void categoriesQuery.refetch();
+                void tagsQuery.refetch();
               }}
               loading={themesQuery.isFetching && !themesQuery.isPending}
             >
@@ -494,6 +559,9 @@ export default function TitleLexiconPage() {
             </span>
             <span className="lex-theme-meta">
               独立概率 {theme.standalonePercent}%{theme.enabled ? '' : ' · 已停用'}
+            </span>
+            <span className="lex-theme-meta">
+              关联 分类 {(theme.categories ?? []).length} · 标签 {(theme.tags ?? []).length}
             </span>
           </div>
         ))}
@@ -679,6 +747,75 @@ export default function TitleLexiconPage() {
         </Form>
 
         {themeDrawerMode === 'edit' && editingThemeLatest ? (
+          <>
+          <div className="lex-bind-section">
+            <div className="lex-alias-title">
+              关联分类
+              <span className="lex-alias-hint">可绑定一级类目或具体分类；命名时先看图片直属分类、再看父类目</span>
+            </div>
+            <TreeSelect
+              multiple
+              treeCheckable
+              showCheckedStrategy={TreeSelect.SHOW_ALL}
+              treeDefaultExpandAll
+              allowClear
+              placeholder="选择一级类目或具体分类（可多选）"
+              aria-label="关联分类"
+              style={{ width: '100%' }}
+              loading={categoriesQuery.isPending}
+              treeData={categoryTreeData}
+              value={(editingThemeLatest.categories ?? []).map((category) => category.id)}
+              disabled={replaceCategoriesMutation.isPending}
+              onChange={(values) =>
+                replaceCategoriesMutation.mutate({
+                  themeKey: editingThemeLatest.themeKey,
+                  categoryIds: (values as number[]) ?? [],
+                })
+              }
+            />
+            <div className="lex-bind-list">
+              {(editingThemeLatest.categories ?? []).length === 0 ? (
+                <span className="cell-empty">尚未关联分类（命名时走标签匹配、别名规则或默认主题）</span>
+              ) : (
+                (editingThemeLatest.categories ?? []).map((category) => (
+                  <Tag key={category.id} color={category.root ? 'gold' : 'blue'}>
+                    {category.root
+                      ? `类目 · ${category.name}`
+                      : `${category.parentName ?? '分类'} / ${category.name}`}
+                  </Tag>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="lex-bind-section">
+            <div className="lex-alias-title">
+              关联标签
+              <span className="lex-alias-hint">
+                图片标签命中主题关联标签时计分：风格/主体 3 分、地点 2 分、颜色 1 分；分类未绑定或绑定多个主题时用于挑选
+              </span>
+            </div>
+            <Select
+              mode="multiple"
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder="选择标签（可多选，按类型分组）"
+              aria-label="关联标签"
+              style={{ width: '100%' }}
+              loading={tagsQuery.isPending}
+              options={tagSelectOptions}
+              value={(editingThemeLatest.tags ?? []).map((tag) => tag.id)}
+              disabled={replaceTagsMutation.isPending}
+              onChange={(values) =>
+                replaceTagsMutation.mutate({
+                  themeKey: editingThemeLatest.themeKey,
+                  tagIds: (values as number[]) ?? [],
+                })
+              }
+            />
+          </div>
+
           <div className="lex-alias-section">
             <div className="lex-alias-title">
               别名匹配
@@ -737,6 +874,7 @@ export default function TitleLexiconPage() {
               </Button>
             </Space.Compact>
           </div>
+          </>
         ) : null}
       </Drawer>
 

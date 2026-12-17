@@ -23,7 +23,7 @@
 ### 2. 管理端内容运营接口（content 模块）
 
 - `AdminImageService` + `AdminImageController`：
-  - 列表/统计：手写 native SQL 组合筛选（关键词、状态、可见性、来源、分类含子级、标签、无标签、未分类），`tags` 批量取避免 N+1；
+  - 列表/统计：手写 native SQL 组合筛选（关键词、状态、可见性、来源、分类含子级、标签、无标签、未分类），`cms_tags` 批量取避免 N+1；
   - 编辑与批量统一走 `Image` 领域方法（新增 `editTitle` / `assignCategory` / `changeVisibility` / `resubmit`）：状态机与权利位闸门不可绕过；批量逐条容错并返回失败明细；按来源操作走同一筛选条件；
   - 规则标签建议：主色最近邻色名 + 中英文标题词典 + 分类风格映射，排除已有标签；不引入外部模型，后续可替换为 CLIP / 大模型；
   - native 时间列由 Hibernate 投影为 `Instant`，服务层统一转 UTC `OffsetDateTime`。

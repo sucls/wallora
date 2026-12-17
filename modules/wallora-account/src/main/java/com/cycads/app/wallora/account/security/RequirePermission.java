@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
  * 管理端接口权限点声明：多个权限点为「任一满足」（any-of）。
  *
  * <p>由接入层权限拦截器读取；{@code /api/admin/**} 下未声明的接口默认拒绝（403），
- * 避免新增接口遗漏授权。当前登录角色权限来自 {@code role_permissions}。
+ * 避免新增接口遗漏授权。当前登录角色权限来自 {@code sys_role_permissions}。
  */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)

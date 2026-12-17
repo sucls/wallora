@@ -1,14 +1,23 @@
 package com.cycads.app.wallora.content.service;
 
 import com.cycads.app.wallora.common.error.BusinessException;
+import com.cycads.app.wallora.content.domain.Category;
+import com.cycads.app.wallora.content.domain.Tag;
 import com.cycads.app.wallora.content.domain.TitleTerm;
 import com.cycads.app.wallora.content.domain.TitleTheme;
 import com.cycads.app.wallora.content.domain.TitleThemeAlias;
+import com.cycads.app.wallora.content.domain.TitleThemeCategory;
+import com.cycads.app.wallora.content.domain.TitleThemeTag;
+import com.cycads.app.wallora.content.query.CategoryRepository;
+import com.cycads.app.wallora.content.query.TagRepository;
 import com.cycads.app.wallora.content.query.TitleTermRepository;
 import com.cycads.app.wallora.content.query.TitleThemeAliasRepository;
+import com.cycads.app.wallora.content.query.TitleThemeCategoryRepository;
 import com.cycads.app.wallora.content.query.TitleThemeRepository;
+import com.cycads.app.wallora.content.query.TitleThemeTagRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
@@ -18,6 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -30,6 +40,10 @@ class TitleLexiconServiceTest {
     private TitleThemeRepository themeRepository;
     private TitleTermRepository termRepository;
     private TitleThemeAliasRepository aliasRepository;
+    private TitleThemeCategoryRepository themeCategoryRepository;
+    private TitleThemeTagRepository themeTagRepository;
+    private CategoryRepository categoryRepository;
+    private TagRepository tagRepository;
     private TitleLexiconService service;
 
     @BeforeEach
@@ -37,7 +51,12 @@ class TitleLexiconServiceTest {
         themeRepository = mock(TitleThemeRepository.class);
         termRepository = mock(TitleTermRepository.class);
         aliasRepository = mock(TitleThemeAliasRepository.class);
-        service = new TitleLexiconService(themeRepository, termRepository, aliasRepository);
+        themeCategoryRepository = mock(TitleThemeCategoryRepository.class);
+        themeTagRepository = mock(TitleThemeTagRepository.class);
+        categoryRepository = mock(CategoryRepository.class);
+        tagRepository = mock(TagRepository.class);
+        service = new TitleLexiconService(themeRepository, termRepository, aliasRepository,
+                themeCategoryRepository, themeTagRepository, categoryRepository, tagRepository);
     }
 
     private static TitleTheme theme(String key, String name, int percent, boolean enabled, int sort) {
@@ -214,5 +233,102 @@ class TitleLexiconServiceTest {
         assertThatThrownBy(() -> service.preview("nope", 3))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("不存在");
+    }
+
+    private static Category category(long id, String name, String slug, Long parentId) {
+        Category category = Category.create(name, slug, (int) id, parentId, slug);
+        ReflectionTestUtils.setField(category, "id", id);
+        return category;
+    }
+
+    private static Tag tag(long id, String name, String type) {
+        Tag tag = Tag.create(name, type, null);
+        ReflectionTestUtils.setField(tag, "id", id);
+        return tag;
+    }
+
+    @Test
+    void loadsCategoryBindingsAndTagWeightsIntoCurrentLexicon() {
+        when(themeRepository.findAllByOrderBySortAscThemeKeyAsc())
+                .thenReturn(List.of(theme("anime", "动漫", 0, true, 0), theme("featured", "精选", 0, true, 1)));
+        when(termRepository.findAll()).thenReturn(List.of(
+                term(1L, "anime", "prefix", "星海", true),
+                term(2L, "anime", "suffix", "旅人", true),
+                term(3L, "featured", "prefix", "流光", true),
+                term(4L, "featured", "suffix", "漫步", true)));
+        when(aliasRepository.findAll()).thenReturn(List.of());
+        when(themeCategoryRepository.findAll()).thenReturn(List.of(TitleThemeCategory.create("anime", 10L)));
+        when(tagRepository.findAll()).thenReturn(List.of(
+                tag(101L, "插画", "style"), tag(102L, "海边", "place"), tag(103L, "红色", "color")));
+        when(themeTagRepository.findAll()).thenReturn(List.of(
+                TitleThemeTag.create("anime", 101L),
+                TitleThemeTag.create("anime", 102L),
+                TitleThemeTag.create("anime", 103L)));
+
+        TitleLexicon lexicon = service.current();
+
+        TitleLexicon.Resolution byCategory = lexicon.resolve(10L, null, List.of(), null, null);
+        assertThat(byCategory.themeKey()).isEqualTo("anime");
+        assertThat(byCategory.matchedBy()).isEqualTo(TitleLexicon.MATCH_CATEGORY);
+
+        // 未绑定分类 + 风格标签（权重 3）→ 命中 anime
+        TitleLexicon.Resolution byStyle = lexicon.resolve(99L, null, List.of(101L), null, null);
+        assertThat(byStyle.themeKey()).isEqualTo("anime");
+        assertThat(byStyle.matchedBy()).isEqualTo(TitleLexicon.MATCH_TAG);
+
+        // 只有颜色标签（权重 1）同样可以命中，但权重低于风格：风格+颜色得分高于单独颜色
+        assertThat(TitleLexiconService.tagWeight("style")).isEqualTo(3);
+        assertThat(TitleLexiconService.tagWeight("subject")).isEqualTo(3);
+        assertThat(TitleLexiconService.tagWeight("place")).isEqualTo(2);
+        assertThat(TitleLexiconService.tagWeight("color")).isEqualTo(1);
+    }
+
+    @Test
+    void replacesThemeCategoriesWithDiffAndValidatesIds() {
+        when(themeRepository.findById("anime")).thenReturn(Optional.of(theme("anime", "动漫", 14, true, 0)));
+        when(themeRepository.findById("ghost")).thenReturn(Optional.empty());
+        when(categoryRepository.findAllById(List.of(10L, 11L)))
+                .thenReturn(List.of(category(10L, "动漫", "anime", 1L), category(11L, "插画", "illustration", 1L)));
+        when(categoryRepository.findAllById(List.of(999L))).thenReturn(List.of());
+        when(themeCategoryRepository.findAllByThemeKeyOrderByCategoryIdAsc("anime"))
+                .thenReturn(List.of(TitleThemeCategory.create("anime", 10L)));
+
+        TitleLexiconService.ThemeView view = service.replaceThemeCategories("anime", List.of(10L, 11L, 11L));
+
+        assertThat(view.themeKey()).isEqualTo("anime");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<TitleThemeCategory>> captor = ArgumentCaptor.forClass(List.class);
+        verify(themeCategoryRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).extracting(TitleThemeCategory::getCategoryId).containsExactly(11L);
+        verify(themeCategoryRepository, never()).deleteAll(any());
+
+        assertThatThrownBy(() -> service.replaceThemeCategories("anime", List.of(999L)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不存在的分类");
+        assertThatThrownBy(() -> service.replaceThemeCategories("ghost", List.of(10L)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("命名主题不存在");
+    }
+
+    @Test
+    void replacesThemeTagsWithDiffAndValidatesIds() {
+        when(themeRepository.findById("anime")).thenReturn(Optional.of(theme("anime", "动漫", 14, true, 0)));
+        when(tagRepository.findAllById(List.of(102L))).thenReturn(List.of(tag(102L, "兔子", "subject")));
+        when(tagRepository.findAllById(List.of(999L))).thenReturn(List.of());
+        when(themeTagRepository.findAllByThemeKeyOrderByTagIdAsc("anime"))
+                .thenReturn(List.of(TitleThemeTag.create("anime", 101L)));
+
+        TitleLexiconService.ThemeView view = service.replaceThemeTags("anime", List.of(102L));
+
+        assertThat(view.themeKey()).isEqualTo("anime");
+        verify(themeTagRepository).deleteAll(anyList());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<TitleThemeTag>> captor = ArgumentCaptor.forClass(List.class);
+        verify(themeTagRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).extracting(TitleThemeTag::getTagId).containsExactly(102L);
+
+        assertThatThrownBy(() -> service.replaceThemeTags("anime", List.of(999L)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不存在的标签");
     }
 }

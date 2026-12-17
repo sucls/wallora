@@ -111,7 +111,7 @@
 | `extensions` | `["jpg","jpeg","png","gif"]` | 仅支持 JDK 可解码的图片后缀，其余格式入库会失败 |
 | `category-from-folder` | `true` | 一级子目录名作为分类 `slug`（须与管理端已有分类 slug 一致，否则不归类） |
 | `default-category` | 无 | 根目录散图/无法取到分类时的兜底分类 slug |
-| `tags` | `[]` | 追加到所有图片的标签，格式 `"type:name"`（`style`/`subject`/`color`/`place`）或纯名称（默认 `subject`） |
+| `cms_tags` | `[]` | 追加到所有图片的标签，格式 `"type:name"`（`style`/`subject`/`color`/`place`）或纯名称（默认 `subject`） |
 | `author` | `本地素材` | 默认作者（manifest 条目可覆盖） |
 | `license` / `license-url` | `自有版权或已获授权（本地目录）` / 无 | 许可快照（仅展示与举证，权限判断看权力位） |
 | `redistributable` | `true` | 目录视为运营自有/已授权素材；不确定权利时请显式设为 `false`（入库即 `PRIVATE`，不对外） |
@@ -120,7 +120,7 @@
 | `max-scan` | `5000` | 单次扫描最多枚举文件数，避免误配根目录；上限 50000 |
 | `sync` | 不开启 | 写块即参与定时扫描（`enabled`/`limit`/`query`），自动加载新文件 |
 
-**元数据取值顺序**：根目录可选 `manifest.json`（与本地开发素材同格式，按相对路径匹配）的 `title` / `category` / `tags` / `author` 覆盖自动规则；未列出的文件：标题 = 去扩展名的文件名、分类 = 一级子目录名（或 `default-category`）、标签 = `tags` 配置 + manifest 标签、作者 = `author`。`manifest.json` 示例：
+**元数据取值顺序**：根目录可选 `manifest.json`（与本地开发素材同格式，按相对路径匹配）的 `title` / `category` / `cms_tags` / `author` 覆盖自动规则；未列出的文件：标题 = 去扩展名的文件名、分类 = 一级子目录名（或 `default-category`）、标签 = `cms_tags` 配置 + manifest 标签、作者 = `author`。`manifest.json` 示例：
 
 ```json
 [
@@ -228,7 +228,7 @@
 |---|---|---|---|
 | 地址 | `base-url` + `path` + `params` | `list-url-template`（`{query}` / `{page}`） | `path`（服务器目录）+ `recursive`/`extensions` |
 | 请求 | `method`（GET/POST）、`headers`、`body`、`pagination` | `user-agent`、`delay-ms`、robots 自动守卫 | 无网络请求，本地读文件 |
-| 解析 | `items-path`、`fields.*`（点路径 + `[n]`） | `item-selector`、`link-selector`、`image-selector` 等 CSS 选择器 | 文件名/一级子目录/`manifest.json` + 可选 `tags` |
+| 解析 | `items-path`、`fields.*`（点路径 + `[n]`） | `item-selector`、`link-selector`、`image-selector` 等 CSS 选择器 | 文件名/一级子目录/`manifest.json` + 可选 `cms_tags` |
 | 许可 | `license`、`license-url`、`redistributable`、`attribution-required`、`license-field` / `license-allowed` | 同左（无 `license-field` 闸门） | `license`、`redistributable`（默认 true）、`attribution-required`、`auto-publish`（默认 true） |
 | 定时 | `sync: {query, limit, enabled}` | 同左 | 同左 |
 | 密钥 | `${ENV_NAME}` 写在 `params` / `headers` / `image-headers` 值中 | 不需密钥 | 不需密钥 |

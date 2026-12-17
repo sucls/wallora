@@ -20,8 +20,8 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
                    c.slug                      as slug,
                    c.parent_id                 as parentId,
                    count(i.id)                 as imageCount
-              from categories c
-              left join images i
+              from cms_categories c
+              left join cms_images i
                      on i.category_id = c.id
                     and i.status = 'published'
                     and i.visibility = 'public'

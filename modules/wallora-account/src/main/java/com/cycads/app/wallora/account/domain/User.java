@@ -19,7 +19,7 @@ import java.time.OffsetDateTime;
  * <p>游客不落 users 表，只登记在 devices（设备指纹）；登录注册后才有本行。
  */
 @Entity
-@Table(name = "users")
+@Table(name = "sys_users")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User {

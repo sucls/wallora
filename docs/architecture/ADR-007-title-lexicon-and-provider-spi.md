@@ -13,9 +13,9 @@
 
 ### 1. 词库入库（Flyway V5 / V6）
 
-- `title_themes`（`theme_key` 主键、`name`、`standalone_percent`、`enabled`、`sort`）：命名主题，对应分类氛围；
-- `title_terms`（`theme_key`、`kind ∈ prefix|suffix|standalone`、`term`、`enabled`，`(theme_key, kind, term)` 唯一）：氛围词条；
-- `title_theme_aliases`（`theme_key`、`alias` 全局唯一）：分类 slug 片段或中文分类名包含别名即命中主题，按最长别名优先；
+- `cms_title_themes`（`theme_key` 主键、`name`、`standalone_percent`、`enabled`、`sort`）：命名主题，对应分类氛围；
+- `cms_title_terms`（`theme_key`、`kind ∈ prefix|suffix|standalone`、`term`、`enabled`，`(theme_key, kind, term)` 唯一）：氛围词条；
+- `cms_title_theme_aliases`（`theme_key`、`alias` 全局唯一）：分类 slug 片段或中文分类名包含别名即命中主题，按最长别名优先；
 - V5 迁入原硬编码的 7 个主题、323 个词条与 38 个别名；V6 把 `standalone_percent` 调为 `integer` 以匹配 JPA `int` 映射（`dl-auto=validate`）；
 - 代码中删除 `ImageTitleGenerator`（不再内置词表），生成规则留在纯内存模型 `TitleLexicon`：slug 精确等于主题键 → 最长别名匹配 → 默认主题 `featured`（需启用且词条可用）；只消费启用主题下启用的词条。
 
@@ -46,3 +46,10 @@
 - 数据库改动后立即生效（缓存失效重建），无需重启；无新外部依赖；
 - 后续扩展点明确：新提供方实现 `TitleSuggestionProvider`，配置 `WALLORA_TITLE_PROVIDER`；AI 按图取名所需图片定位信息已在上下文中；
 - 测试：删除旧的 `ImageTitleGeneratorTest` / `AdminImageService` 取名测试，新增 `TitleLexiconTest`、`TitleLexiconServiceTest`、`TitleSuggestionServiceTest`（含自定义 `vision-ai` 提供方与降级回落断言），`mvn test` 266 项全绿；管理端 `npm run build` 与 `smoke:ui`（新增命名词库页主题卡、预览取名、新增并清理词条断言）通过、控制台零错误；文档同步 `docs/api/admin-content.md`、admin-web README、根 README 与方案版本表。
+
+## 追加（v1.4.36）：主题与分类/标签的显式匹配
+
+- 新增 `cms_title_theme_categories`（主题 ↔ 分类，`category_id` 可指向一级类目或二级分类，V14 迁移按旧 slug/别名结果回填 14 条）与 `cms_title_theme_tags`（主题 ↔ 标签，按受控标签回填 7 个主题共 81 条）；
+- `TitleLexicon.resolve(...)` 解析顺序：**直属分类绑定 → 父级类目绑定 → 标签加权匹配 → 历史 slug/别名 → 默认主题 featured**；分类可绑定多个主题，此时按标签命中分挑选、未命中取排序靠前的可用主题；标签权重 `style`/`subject`=3、`place`=2、`color`=1，并列取主题排序靠前者；
+- `TitleSuggestionContext` 新增 `parentCategoryId` 与 `tagIds`（服务层通过 `TagService.tagsOfImage` 读取），`TitleSuggestionProvider.Candidate` 与建议响应新增 `matchedBy`（`category` / `parent-category` / `tag` / `legacy` / `fallback`），管理端随机命名提示会展示命中主题与方式；
+- 管理端新增 `PUT /api/admin/title-lexicon/themes/{themeKey}/categories` 与 `PUT .../tags`（整体替换绑定集合），主题设置抽屉提供「关联分类」TreeSelect（可勾选大类或小类）与「关联标签」（按类型分组多选），主题卡片展示关联数量；写操作仍通过 `invalidate()` 即时生效。

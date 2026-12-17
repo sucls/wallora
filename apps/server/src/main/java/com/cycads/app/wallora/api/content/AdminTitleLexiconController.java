@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 管理端 · 命名词库：维护标题随机命名的主题、词条、别名，并支持即时预览取名。
+ * 管理端 · 命名词库：维护标题随机命名的主题、词条、别名、匹配规则（关联分类与标签，可绑定到一级类目或二级分类），并支持即时预览取名。
  *
  * <p>词库存储于数据库（title_themes / title_terms / title_theme_aliases），
  * 改动后立即对「随机命名」生效；后续接入第三方 API 或按图 AI 取名时，当前词库继续作为默认/兜底。
@@ -52,6 +52,12 @@ public class AdminTitleLexiconController {
     public record AliasCreateRequest(String themeKey, String alias) {
     }
 
+    public record ThemeCategoryBindingRequest(List<Long> categoryIds) {
+    }
+
+    public record ThemeTagBindingRequest(List<Long> tagIds) {
+    }
+
     // ── 主题 ──────────────────────────────────────────────────────────────────
 
     @GetMapping("/themes")
@@ -72,6 +78,22 @@ public class AdminTitleLexiconController {
                                                                   @RequestBody ThemeUpdateRequest request) {
         return ApiResponse.ok(titleLexiconService.updateTheme(
                 themeKey, request.name(), request.standalonePercent(), request.enabled()));
+    }
+
+    // ── 匹配规则：主题关联分类 / 标签 ──────────────────────────────────────────
+
+    @PutMapping("/themes/{themeKey}/categories")
+    public ApiResponse<TitleLexiconService.ThemeView> replaceThemeCategories(
+            @PathVariable String themeKey, @RequestBody ThemeCategoryBindingRequest request) {
+        return ApiResponse.ok(titleLexiconService.replaceThemeCategories(
+                themeKey, request == null ? null : request.categoryIds()));
+    }
+
+    @PutMapping("/themes/{themeKey}/tags")
+    public ApiResponse<TitleLexiconService.ThemeView> replaceThemeTags(
+            @PathVariable String themeKey, @RequestBody ThemeTagBindingRequest request) {
+        return ApiResponse.ok(titleLexiconService.replaceThemeTags(
+                themeKey, request == null ? null : request.tagIds()));
     }
 
     // ── 词条 ──────────────────────────────────────────────────────────────────

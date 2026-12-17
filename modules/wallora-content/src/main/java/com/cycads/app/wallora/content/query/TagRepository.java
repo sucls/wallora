@@ -39,9 +39,9 @@ public interface TagRepository extends JpaRepository<Tag, Long> {
                    t.name                      as name,
                    t.type                      as type,
                    count(i.id)                 as imageCount
-              from tags t
-              left join image_tags it on it.tag_id = t.id
-              left join images i
+              from cms_tags t
+              left join cms_image_tags it on it.tag_id = t.id
+              left join cms_images i
                      on i.id = it.image_id
                     and i.status = 'published'
                     and i.visibility = 'public'
@@ -54,8 +54,8 @@ public interface TagRepository extends JpaRepository<Tag, Long> {
             select t.id      as id,
                    t.name    as name,
                    t.type    as type
-              from tags t
-              join image_tags it on it.tag_id = t.id
+              from cms_tags t
+              join cms_image_tags it on it.tag_id = t.id
              where it.image_id = :imageId
              order by t.type, t.name
             """, nativeQuery = true)
@@ -77,8 +77,8 @@ public interface TagRepository extends JpaRepository<Tag, Long> {
                    t.id        as id,
                    t.name      as name,
                    t.type      as type
-              from image_tags it
-              join tags t on t.id = it.tag_id
+              from cms_image_tags it
+              join cms_tags t on t.id = it.tag_id
              where it.image_id in (:imageIds)
              order by t.type, t.name
             """, nativeQuery = true)
@@ -90,8 +90,8 @@ public interface TagRepository extends JpaRepository<Tag, Long> {
                    t.name                      as name,
                    t.type                      as type,
                    count(it.image_id)          as imageCount
-              from tags t
-              left join image_tags it on it.tag_id = t.id
+              from cms_tags t
+              left join cms_image_tags it on it.tag_id = t.id
              group by t.id, t.name, t.type
              order by t.type, t.name
             """, nativeQuery = true)

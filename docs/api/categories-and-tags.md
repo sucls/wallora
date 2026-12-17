@@ -2,7 +2,7 @@
 
 ## 1. 分类模型（两级：类目 → 分类）
 
-- 表 `categories`：`parent_id` 为空是一级「类目」，非空是二级「分类」；`search_keyword` 为外部图源检索词。
+- 表 `cms_categories`：`parent_id` 为空是一级「类目」，非空是二级「分类」；`search_keyword` 为外部图源检索词。
 - 仅支持两级：上级必须是一级类目；已有子分类的类目不能再挂到上级。
 - 公开 `GET /api/v1/categories` 返回分类树；父级 `imageCount` = 自身 + 直接子分类的已上架公开图片数。
 - 公开 `GET /api/v1/images?category=<slug>`：传一级类目 slug 时会同时匹配其直接子分类的图片。
@@ -43,7 +43,7 @@
 ## 4. 标签
 
 - 表：`tags(id, name, type, parent_id)`、`image_tags(image_id, tag_id, confidence, origin)`；类型受控枚举 `style | subject | color | place`。
-- 入库格式（`NormalizedItem.tags` 或本地种子 `tags`）：`"type:name"`，未带前缀默认 `subject`；名称 ≤ 64，重复自动去重，标签按 `(name, type)` 复用。
+- 入库格式（`NormalizedItem.tags` 或本地种子 `cms_tags`）：`"type:name"`，未带前缀默认 `subject`；名称 ≤ 64，重复自动去重，标签按 `(name, type)` 复用。
 - 公开接口：
   - `GET /api/v1/tags`：全部标签 + 已上架公开图片数（`[{id, name, type, imageCount}]`）。
   - `GET /api/v1/images?tag=<标签名>`：按标签精确筛选，可与 `category`、`q` 组合。

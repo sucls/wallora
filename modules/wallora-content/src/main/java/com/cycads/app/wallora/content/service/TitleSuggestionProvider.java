@@ -24,7 +24,15 @@ public interface TitleSuggestionProvider {
      */
     List<Candidate> suggest(TitleSuggestionContext context, int maxCandidates);
 
-    /** 候选标题：short title + 命中的分类 slug 与主题（可选）。 */
-    record Candidate(String title, String categorySlug, String theme) {
+    /**
+     * 候选标题：short title + 命中的分类 slug、主题与命中方式（可选）。
+     *
+     * @param matchedBy 命中方式：category / parent-category / tag / legacy / fallback（第三方/AI 提供方可为空）
+     */
+    record Candidate(String title, String categorySlug, String theme, String matchedBy) {
+
+        public Candidate(String title, String categorySlug, String theme) {
+            this(title, categorySlug, theme, null);
+        }
     }
 }

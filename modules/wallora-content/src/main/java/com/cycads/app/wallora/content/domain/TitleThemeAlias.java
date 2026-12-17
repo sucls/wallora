@@ -18,7 +18,7 @@ import java.util.Locale;
  * <p>别名统一小写存储；分类 slug 完全等于主题键时优先按主题键命中，不走别名。
  */
 @Entity
-@Table(name = "title_theme_aliases")
+@Table(name = "cms_title_theme_aliases")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TitleThemeAlias {

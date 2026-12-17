@@ -27,6 +27,7 @@ class TitleSuggestionServiceTest {
 
     private ImageRepository imageRepository;
     private CategoryRepository categoryRepository;
+    private TagService tagService;
     private TitleLexiconService titleLexiconService;
     private TitleSuggestionService service;
 
@@ -34,6 +35,7 @@ class TitleSuggestionServiceTest {
     void setUp() {
         imageRepository = mock(ImageRepository.class);
         categoryRepository = mock(CategoryRepository.class);
+        tagService = mock(TagService.class);
         titleLexiconService = mock(TitleLexiconService.class);
         TitleLexicon lexicon = new TitleLexicon(
                 List.of(
@@ -42,10 +44,12 @@ class TitleSuggestionServiceTest {
                         new TitleLexicon.Theme("featured", "精选", 0, true,
                                 List.of("流光"), List.of("漫步"), List.of("霜降"))),
                 Map.of("comic", "anime"),
-                "featured");
+                "featured",
+                Map.of(8L, List.of("anime")),
+                Map.of("anime", Map.of(101L, 3)));
         when(titleLexiconService.current()).thenReturn(lexicon);
         service = new TitleSuggestionService(
-                imageRepository, categoryRepository,
+                imageRepository, categoryRepository, tagService,
                 List.of(new LexiconTitleSuggestionProvider(titleLexiconService)),
                 "lexicon");
     }
@@ -74,6 +78,7 @@ class TitleSuggestionServiceTest {
 
         assertThat(suggestion.categorySlug()).isEqualTo("anime");
         assertThat(suggestion.theme()).isEqualTo("anime");
+        assertThat(suggestion.matchedBy()).isEqualTo(TitleLexicon.MATCH_CATEGORY);
         assertThat(suggestion.provider()).isEqualTo("lexicon");
         assertThat(suggestion.title()).isNotBlank().isNotEqualTo("旧标题");
     }
@@ -110,7 +115,7 @@ class TitleSuggestionServiceTest {
             }
         };
         TitleSuggestionService customService = new TitleSuggestionService(
-                imageRepository, categoryRepository, List.of(custom), "vision-ai");
+                imageRepository, categoryRepository, tagService, List.of(custom), "vision-ai");
 
         TitleSuggestionService.Suggestion suggestion = customService.suggest(5L, null, null, null);
 
@@ -132,7 +137,7 @@ class TitleSuggestionServiceTest {
                 .hasMessageContaining("图片不存在");
 
         TitleSuggestionService fallback = new TitleSuggestionService(
-                imageRepository, categoryRepository,
+                imageRepository, categoryRepository, tagService,
                 List.of(new LexiconTitleSuggestionProvider(titleLexiconService)), "unknown-provider");
         when(imageRepository.existsByTitle(anyString())).thenReturn(false);
         assertThat(fallback.suggest(null, null, "anime", null).provider()).isEqualTo("lexicon");
@@ -146,5 +151,35 @@ class TitleSuggestionServiceTest {
         assertThatThrownBy(() -> service.suggest(null, null, "anime", null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("未能生成可用标题");
+    }
+
+    @Test
+    void passesImageTagsAndParentCategoryToContextAndMatchesThemeByTag() {
+        Image img = image(6L, "旧标题", 9L);
+        when(imageRepository.findById(6L)).thenReturn(Optional.of(img));
+        when(categoryRepository.findById(9L)).thenReturn(Optional.of(category(9L, "其他", "other")));
+        when(tagService.tagsOfImage(6L)).thenReturn(List.of(new ImageTagInfo(101L, "插画", "style")));
+        when(imageRepository.existsByTitle(anyString())).thenReturn(false);
+        AtomicReference<TitleSuggestionContext> captured = new AtomicReference<>();
+        TitleSuggestionProvider custom = new TitleSuggestionProvider() {
+            @Override
+            public String key() {
+                return "vision-ai";
+            }
+
+            @Override
+            public List<Candidate> suggest(TitleSuggestionContext context, int maxCandidates) {
+                captured.set(context);
+                return List.of(new Candidate("月光下的少女", "other", "anime"));
+            }
+        };
+        TitleSuggestionService customService = new TitleSuggestionService(
+                imageRepository, categoryRepository, tagService, List.of(custom), "vision-ai");
+        assertThat(customService.suggest(6L, null, null, null).title()).isEqualTo("月光下的少女");
+        assertThat(captured.get().tagIds()).containsExactly(101L);
+
+        TitleSuggestionService.Suggestion suggestion = service.suggest(6L, null, null, null);
+        assertThat(suggestion.theme()).isEqualTo("anime");
+        assertThat(suggestion.matchedBy()).isEqualTo(TitleLexicon.MATCH_TAG);
     }
 }
