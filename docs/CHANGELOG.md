@@ -9,6 +9,7 @@
 - **备用网关迁移**：原 8088 用户态备用网关迁移为 **17088**（`conf/wallora-lan.conf` + `tools/wallora-lan-gateway.cmd`），规则与 80 端口一致，同样按 `/wallora/` 前缀访问，供管理员重启 nginx 前 / 无管理员权限时使用。
 - **移动端适配**：`AppConfig` 默认值改为 `http://10.0.2.2:17080`，设置页提示改为局域网 `http://电脑IP/wallora` 与 USB `http://127.0.0.1:17080`；URL 拼接本身支持基址携带路径前缀（新增单测覆盖）；更新清单推导仍取同主机 80 端口根路径，不受前缀影响。
 - 文档：重写 `docs/development/mobile-debugging.md`（端口规划、80 前缀映射原理与配置、管理员生效步骤、17088 备用网关、App 地址表、USB 兜底、更新发布、排查表）；同步 root `README.md`、`docs/README.md`、`docs/architecture/overview.md`、`docs/api/*`、三端 README。
+- **计划（v1.4.48）**：`docs/product/plan.md` 追加《移动端性能与浏览体验优化计划》——列表缩略图 / 详情预览图 / 原图三档分离并配磁盘缓存；收藏页 4 种基础查看样式 + 2 种轻特效；新增「翻看」探探式左右滑推荐（右滑喜欢并收藏、左滑不喜欢、撤回、V16 `cms_swipe_feedbacks` 反馈接口）。
 
 ## 2026-12-21 · 安卓端无线直连与检查更新
 
