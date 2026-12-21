@@ -119,20 +119,20 @@ C 端（portal-web）使用。**浏览、详情、文件下载无需登录**；�
 
 ```bash
 # 列表
-curl "http://localhost:8080/api/v1/images?size=2"
+curl "http://localhost:17080/api/v1/images?size=2"
 
 # 详情
-curl "http://localhost:8080/api/v1/images/72"
+curl "http://localhost:17080/api/v1/images/72"
 
 # 下载原图（沿用详情返回的 downloadUrl）
-curl -OJ "http://localhost:8080/files/images/local-ai/31171b95e1781155/original.jpg?exp=...&sig=...&download=1"
+curl -OJ "http://localhost:17080/files/images/local-ai/31171b95e1781155/original.jpg?exp=...&sig=...&download=1"
 
 # 注册并收藏
-TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/register \
+TOKEN=$(curl -s -X POST http://localhost:17080/api/v1/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"email":"demo@example.test","password":"demo-pass-123","nickname":"demo"}' \
   | python -c "import sys,json;print(json.load(sys.stdin)['data']['accessToken'])")
-curl -X POST http://localhost:8080/api/v1/favorites/72 -H "Authorization: Bearer $TOKEN"
+curl -X POST http://localhost:17080/api/v1/favorites/72 -H "Authorization: Bearer $TOKEN"
 ```
 
 ## 7. 本地测试素材

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
-const baseUrl = process.env.PORTAL_WEB_URL ?? 'http://localhost:5173';
+const baseUrl = process.env.PORTAL_WEB_URL ?? 'http://localhost:17001';
 const edgePath =
   process.env.EDGE_PATH ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const outDir = path.resolve('.smoke');

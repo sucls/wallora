@@ -1,53 +1,80 @@
-# Wallora 项目文档
+# Wallora 文档中心
 
-壁纸图片应用（Android APK 优先 / PC Web / 管理端），项目代号 **Wallora**。
+壁纸图片应用（Android 优先 / PC Web / 管理端），项目代号 **Wallora**。本目录是项目文档的唯一事实来源。
 
-## 文档索引
+## 推荐阅读顺序
 
-| 文档 | 内容 | 状态 |
-|---|---|---|
-| [壁纸应用-产品与开发方案.md](./壁纸应用-产品与开发方案.md) | 竞品对比、商业判断、内容授权、架构、功能清单、数据模型、技术选型、开发计划、合规、特效复用、设计基线 | 现行版 v1.4.2 |
+1. [产品与开发方案](./product/plan.md) —— 产品定位、商业判断、功能清单、数据模型、技术选型与开发计划
+2. [架构总览](./architecture/overview.md) —— 系统全景图、模块依赖图、部署拓扑与数据模型（Mermaid 图）
+3. [核心流程图](./architecture/flows.md) —— 鉴权、采集入库、标题命名、存储切换、图片删除、前台访问（Mermaid 图）
+4. [ADR 决策记录](./architecture/overview.md#决策记录adr) —— 8 份关键架构决策的背景与取舍
+5. [API 契约](./api/) —— 各接口域的请求 / 响应说明，配合 `contracts/openapi.yaml`
+6. [变更记录](./CHANGELOG.md) —— 版本里程碑
+7. [移动端真机联调指南](./development/mobile-debugging.md) —— USB `adb reverse`、地址注入、真机验证命令与排障
 
-## 目录职责
+## 文档地图
 
-| 目录 | 放什么 |
+| 路径 | 内容 |
 |---|---|
-| `architecture/` | 部署拓扑、模块边界、关键决策记录（ADR） |
-| `api/` | OpenAPI 契约快照、接口变更说明 |
-| `database/` | ER 图、迁移说明、索引与慢查询分析 |
-| `design/` | 页面原型、设计基线、组件规范、商店素材规划 |
-| `operations/` | 部署手册、备份恢复、监控告警、故障预案 |
+| [product/plan.md](./product/plan.md) | 产品与开发方案（v1.4.47，唯一开发依据） |
+| [product/categories.md](./product/categories.md) | 分类树（9 类目 + 41 分类）与标签词表（102 个） |
+| [product/reference-sites.md](./product/reference-sites.md) | 素材来源与参考站点（含合规提示） |
+| [architecture/overview.md](./architecture/overview.md) | 系统架构图、模块边界、部署拓扑、数据模型 ER |
+| [architecture/flows.md](./architecture/flows.md) | 核心业务流程图（6 张 Mermaid 图） |
+| [development/mobile-debugging.md](./development/mobile-debugging.md) | 安卓端真机联调：USB 反向映射原理、后端地址注入、验证命令、常见问题与安全边界 |
+| [architecture/ADR-001 ~ 008](./architecture/overview.md#决策记录adr) | 架构决策记录 |
+| [api/public-content.md](./api/public-content.md) | 公开内容：图片列表 / 详情 / 分类 / 标签 / 首页主视觉 / 收藏 |
+| [api/auth.md](./api/auth.md) | 登录注册、游客设备、刷新、当前身份、注销 |
+| [api/admin-content.md](./api/admin-content.md) | 图片库、分类、标签、命名词库、首页主视觉 |
+| [api/admin-ingest.md](./api/admin-ingest.md) | 图源、采集任务、批次、校验组件 |
+| [api/admin-system.md](./api/admin-system.md) | 用户与角色、存储管理、系统接口 |
+| [api/categories-and-tags.md](./api/categories-and-tags.md) | 分类与标签接口补充说明 |
+| [CHANGELOG.md](./CHANGELOG.md) | 版本变更记录（里程碑） |
+
+## 当前状态（2026-12-21）
+
+**已完成**
+
+- 服务端（Spring Boot 4.2 / JDK 17，7 个业务模块 + `apps/server`）：账号 / JWT / RBAC、内容库（分类 / 标签 / 图片 / 合集 / 收藏 / 审核日志）、命名词库 + 分类 / 标签匹配、S3 兼容存储在线切换与同步、声明式图源（API / 站点 / 目录）+ 定时采集 + 入库校验组件链、首页主视觉配置
+- 数据库：Flyway **V1–V15** 全部应用，33 张表，按模块统一前缀（`sys_` / `cms_` / `stat_` / `quota_` / `ingest_` / `storage_settings`）
+- 管理端（React 19 + antd 6）：12 项菜单（工作台、图片库、分类、标签、命名词库、首页主视觉、图源、采集任务、校验组件、用户、角色、存储）
+- 用户端（React 19 + Vite 8）：首页极光瀑布、探索、详情灯箱、收藏、登录注册、**幻映秀场 17 幕**
+- 安卓端（Flutter 3.50 / Dart 3.14，`apps/mobile`）：首页瀑布流与类目筛选、分类页与「大类 → 小类」二级筛选、搜索、详情与全屏查看器、收藏、登录注册、游客态、保存到相册、设为壁纸；个人中心头像（本机相册选图）、设置页（跟随系统 / 亮色 / 暗色主题、纯色 / 渐变 / 自选图片背景及旋转模糊遮罩、缓存统计与清理）；默认全屏悬浮毛玻璃导航；`flutter analyze` 零问题、`flutter test` 23 项通过、Debug APK 构建并真机验证通过；支持运行时修改服务端地址与设置页检查更新（原生下载并调起安装）
+- 质量：`mvn test` 315 项通过（含 ArchUnit）；两端 `npm run build` 通过；Playwright UI 冒烟通过（用户端 76 项、零控制台错误）
+
+**本机环境**
+
+- 数据库：本机 PostgreSQL 12（`localhost:5432`，由 Docker PG 16 → 5433 迁移而来，33 张表行数校验一致）；Redis 本机常驻（应用暂未使用）
+- 端口段 `17000–17099`：服务端 `17080`；管理端 dev `17000`；用户端 dev `17001`；局域网备用网关 `17088`；对外统一走 nginx 80 端口 `/wallora/` 前缀映射
+- 局域网入口：nginx 80 `/wallora/` → 后端 `17080`（`conf/nginx.conf` 已写入新规则，需管理员 `Restart-Service nginx` 生效）；管理员操作前或无管理员权限时可用 `17088` 备用网关（`tools/wallora-lan-gateway.cmd`，手机上填 `http://电脑IP:17088/wallora`）
+
+**未完成 / 后续**
+
+**下一阶段目标（建议优先级）**
+
+1. **P0 安卓端体验闭环**：图片磁盘缓存与离线浏览（LRU + 容量上限，清缓存不误删头像 / 背景图）；下载原图与 1080p 进度、服务端下载配额扣减与 `stat_download_logs` 联动；注册审核状态提示与账号禁用提示；详情补齐分享、桌面 / 锁屏壁纸目标选择。
+2. **P0 服务端内容闭环**：管理端审核队列页面（通过 / 驳回 / 下架 + `cms_review_logs`）与批量审核；Worker 派生管线（1080p / 缩略图 / WebP / AVIF、EXIF 清洗），Web 与移动端切到派生图；`/files/**` 防盗链细化（短 TTL 签名 + 频控）。
+3. **P1 运营与治理**：专题 / 合集编排与首页运营位；CLIP 自动打标、相似图去重；工作台趋势图表；采集失败条目重跑 / 批量重跑、进行中日志 SSE；操作审计日志（`sys_audit_logs`）与按钮级权限。
+4. **P1 交付与可观测**：nginx / Vite 端口与路径配置模板入 `deploy/`（不依赖本机 nginx 安装目录）；HTTPS 域名、正式 release 签名与发版流水线（CI：`mvn test` + 两端 `npm run build` + `flutter analyze/test/build apk`）；健康检查、结构化日志与 PostgreSQL 备份恢复演练。
+5. **P2 合规与上架**：隐私政策 / 用户协议、账号注销闭环、内容举报与版权投诉入口、APP 备案与软著材料、应用商店上架材料；阶段 5 付费权益仍不提前实现。
+
+**原待办清单（保留跟踪）**
+
+- 审核队列页面（管理端通过 / 驳回 / 下架与 `cms_review_logs` 接口）
+- 下载配额扣减与 `stat_download_logs` 联动
+- worker 派生管线（裁切 / WebP / AVIF / EXIF 清洗）、CLIP 自动打标、专题页
+- 阶段 0 商务 / 资质：审美样张验证、软件著作权申请、华为 / 小米商店资质核实
 
 ## 文档约定
 
-1. **单一事实来源**：本目录下的方案文档是开发依据。个人笔记副本位于 `C:\Users\su_ch\Documents\My\`，仅作编辑工作区，改动需回流到这里。
-2. **版本号写在文件内第 3 行**，文件名不带版本号，避免每次修订都要改文件名。
-3. 历史版本归档到 `C:\Users\su_ch\Documents\My\archive\`，不放进仓库。
-4. 影响架构、数据模型、授权边界的改动，先在 `architecture/` 下补一份 ADR 再改代码。
+1. **单一事实来源**：方案、架构、流程、API 均以本目录为准；草稿与个人笔记不提交。
+2. 影响架构、数据模型、授权边界或权限点的改动，先补 `architecture/ADR-*.md` 再改代码。
+3. 过程材料（任务计划、评审草稿、临时分析）不长期留在仓库；需要时回看 git 历史。
+4. 版本号写在 `product/plan.md` 第 3 行；文件不带版本号。
+5. API 变更同步更新 `contracts/openapi.yaml` 并用 `npm run gen:api` 重新生成前端类型。
 
-## 内容合规底线（不可协商）
+## 合规底线（不可协商）
 
-内容底座只能是：CC0 / 公有领域、自有 AI 生成、UGC 授权、商业采购授权。
+内容底座只能是：**CC0 / 公有领域、自有 AI 生成、UGC 授权、商业采购授权**。
 
-**不得**将 Unsplash / Pexels / Pixabay 的图片作为本应用内容源——三家条款均禁止在壁纸平台再分发，与是否收费无关。
-
-## 当前阶段（2026-12-17 更新）
-
-阶段 1 主体已落地（服务端 + 管理端 + 用户端 Web，本地联调通过）；阶段 0 的商务/资质类事项仍待完成。
-
-**已完成（代码，待提交批次：V13–V15 等）**
-
-- [x] 服务端：账号/JWT/RBAC、内容库（分类树/标签/图片/合集/收藏/审核）、标题词库 + 按分类/标签匹配命名、S3 兼容在线存储（R2/OSS/COS/MinIO）、声明式图源采集 + 定时增量 + 入库校验组件链、首页主视觉配置、配额/订单/会员表预留
-- [x] 数据库：Flyway V1–V15 全部应用，表名按模块前缀（`sys_*` / `cms_*` / `stat_*` / `quota_*` / `ingest_*` / `storage_settings`）
-- [x] 管理端 Web：工作台、用户/角色、图片/分类/标签、合集/审核、存储、首页主视觉、命名库、图源、采集任务、校验组件、系统设置
-- [x] 用户端 Web：首页（极光瀑布分批动态加载）、登录注册、详情/收藏等
-- [x] 质量：`mvn test` 315 项通过（含 ArchUnit）、两端 `build` 通过、Playwright UI 冒烟通过
-- [ ] 提交 V13–V15 批次改动（工作区未提交）
-
-**未完成（阶段 0 前置 / 后续）**
-
-- [ ] 审美验证：抓 200–300 张 CC0 素材，裁切调色后出样张，判断能否当壁纸用
-- [ ] 依赖矩阵验证：Spring Boot 4.x 跑通 Flyway、连接池、对象存储 SDK、JWT（已在本地跑通，待整理结论）
-- [ ] 软件著作权申请（约 30 天，可与开发并行）
-- [ ] 商店资质核实：华为、小米个人开发者上架材料与内容审核尺度
-- [ ] 安卓端（Android MVP）尚未开始
+**不得**将 Unsplash / Pexels / Pixabay 的图片作为本应用公开内容源——三家条款均禁止在壁纸平台再分发，与是否收费无关。受限来源仅可作为 `redistributable=false` 的内部参考图源（入库即 `PRIVATE`）。

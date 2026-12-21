@@ -1,0 +1,14 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+  language:
+    strict-casts: false
+    strict-raw-types: false
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    always_use_package_imports: false

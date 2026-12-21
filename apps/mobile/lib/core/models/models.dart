@@ -1,0 +1,312 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+int _asInt(Object? value, [int fallback = 0]) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? fallback;
+  return fallback;
+}
+
+int? _asNullableInt(Object? value) {
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value);
+  return null;
+}
+
+double _asDouble(Object? value, [double fallback = 0]) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value) ?? fallback;
+  return fallback;
+}
+
+bool _asBool(Object? value) => value == true || value == 'true';
+
+List<Map<String, dynamic>> _asMapList(Object? value) {
+  if (value is! List) return const [];
+  return value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+}
+
+/// 图片卡片（列表 / 收藏 / 首页主视觉共用）。
+class ImageCard {
+  const ImageCard({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.width,
+    required this.height,
+    required this.ratio,
+    required this.dominantColor,
+    required this.categoryId,
+    required this.imageUrl,
+  });
+
+  final int id;
+  final String title;
+  final String? author;
+  final int width;
+  final int height;
+  final double ratio;
+  final String? dominantColor;
+  final int? categoryId;
+  final String imageUrl;
+
+  /// 宽高比（width / height），用于瀑布流占位高度。
+  double get aspectRatio => width > 0 && height > 0 ? width / height : 0.7;
+
+  factory ImageCard.fromJson(Map<String, dynamic> json) => ImageCard(
+        id: _asInt(json['id']),
+        title: json['title'] as String? ?? '',
+        author: json['author'] as String?,
+        width: _asInt(json['width']),
+        height: _asInt(json['height']),
+        ratio: _asDouble(json['ratio']),
+        dominantColor: json['dominantColor'] as String?,
+        categoryId: _asNullableInt(json['categoryId']),
+        imageUrl: json['imageUrl'] as String? ?? '',
+      );
+}
+
+class ImageTagRef {
+  const ImageTagRef({required this.id, required this.name, required this.type});
+
+  final int id;
+  final String name;
+  final String type;
+
+  factory ImageTagRef.fromJson(Map<String, dynamic> json) => ImageTagRef(
+        id: _asInt(json['id']),
+        name: json['name'] as String? ?? '',
+        type: json['type'] as String? ?? '',
+      );
+}
+
+/// 图片详情。
+class ImageDetail {
+  const ImageDetail({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.authorUrl,
+    required this.categoryId,
+    required this.categoryName,
+    required this.categorySlug,
+    required this.width,
+    required this.height,
+    required this.ratio,
+    required this.dominantColor,
+    required this.license,
+    required this.licenseUrl,
+    required this.source,
+    required this.sourcePage,
+    required this.attributionRequired,
+    required this.imageUrl,
+    required this.downloadUrl,
+    required this.tags,
+  });
+
+  final int id;
+  final String title;
+  final String? author;
+  final String? authorUrl;
+  final int? categoryId;
+  final String? categoryName;
+  final String? categorySlug;
+  final int width;
+  final int height;
+  final double ratio;
+  final String? dominantColor;
+  final String? license;
+  final String? licenseUrl;
+  final String? source;
+  final String? sourcePage;
+  final bool attributionRequired;
+  final String imageUrl;
+  final String downloadUrl;
+  final List<ImageTagRef> tags;
+
+  double get aspectRatio => width > 0 && height > 0 ? width / height : 0.7;
+
+  factory ImageDetail.fromJson(Map<String, dynamic> json) => ImageDetail(
+        id: _asInt(json['id']),
+        title: json['title'] as String? ?? '',
+        author: json['author'] as String?,
+        authorUrl: json['authorUrl'] as String?,
+        categoryId: _asNullableInt(json['categoryId']),
+        categoryName: json['categoryName'] as String?,
+        categorySlug: json['categorySlug'] as String?,
+        width: _asInt(json['width']),
+        height: _asInt(json['height']),
+        ratio: _asDouble(json['ratio']),
+        dominantColor: json['dominantColor'] as String?,
+        license: json['license'] as String?,
+        licenseUrl: json['licenseUrl'] as String?,
+        source: json['source'] as String?,
+        sourcePage: json['sourcePage'] as String?,
+        attributionRequired: _asBool(json['attributionRequired']),
+        imageUrl: json['imageUrl'] as String? ?? '',
+        downloadUrl: json['downloadUrl'] as String? ?? '',
+        tags: _asMapList(json['tags']).map(ImageTagRef.fromJson).toList(),
+      );
+}
+
+/// 图片 / 收藏分页。
+class ImagePage {
+  const ImagePage({required this.items, required this.nextCursor, required this.hasMore});
+
+  final List<ImageCard> items;
+  final String? nextCursor;
+  final bool hasMore;
+
+  factory ImagePage.fromJson(Map<String, dynamic> json) => ImagePage(
+        items: _asMapList(json['items']).map(ImageCard.fromJson).toList(),
+        nextCursor: json['nextCursor'] as String?,
+        hasMore: _asBool(json['hasMore']),
+      );
+}
+
+class CategoryNode {
+  const CategoryNode({
+    required this.id,
+    required this.name,
+    required this.slug,
+    required this.imageCount,
+    required this.parentId,
+    required this.children,
+  });
+
+  final int id;
+  final String name;
+  final String slug;
+  final int imageCount;
+  final int? parentId;
+  final List<CategoryNode> children;
+
+  factory CategoryNode.fromJson(Map<String, dynamic> json) => CategoryNode(
+        id: _asInt(json['id']),
+        name: json['name'] as String? ?? '',
+        slug: json['slug'] as String? ?? '',
+        imageCount: _asInt(json['imageCount']),
+        parentId: _asNullableInt(json['parentId']),
+        children: _asMapList(json['children']).map(CategoryNode.fromJson).toList(),
+      );
+}
+
+class TagItem {
+  const TagItem({required this.id, required this.name, required this.type, required this.imageCount});
+
+  final int id;
+  final String name;
+  final String type;
+  final int imageCount;
+
+  factory TagItem.fromJson(Map<String, dynamic> json) => TagItem(
+        id: _asInt(json['id']),
+        name: json['name'] as String? ?? '',
+        type: json['type'] as String? ?? '',
+        imageCount: _asInt(json['imageCount']),
+      );
+}
+
+class AuthTokens {
+  const AuthTokens({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.tokenType,
+    required this.expiresIn,
+    required this.role,
+    required this.userId,
+    required this.deviceFp,
+  });
+
+  final String accessToken;
+  final String? refreshToken;
+  final String tokenType;
+  final int expiresIn;
+  final String role;
+  final int? userId;
+  final String? deviceFp;
+
+  factory AuthTokens.fromJson(Map<String, dynamic> json) => AuthTokens(
+        accessToken: json['accessToken'] as String? ?? '',
+        refreshToken: json['refreshToken'] as String?,
+        tokenType: json['tokenType'] as String? ?? 'Bearer',
+        expiresIn: _asInt(json['expiresIn']),
+        role: json['role'] as String? ?? 'guest',
+        userId: _asNullableInt(json['userId']),
+        deviceFp: json['deviceFp'] as String?,
+      );
+}
+
+class MeView {
+  const MeView({
+    required this.role,
+    required this.userId,
+    required this.deviceFp,
+    required this.email,
+    required this.phone,
+    required this.nickname,
+    required this.permissions,
+  });
+
+  final String role;
+  final int? userId;
+  final String? deviceFp;
+  final String? email;
+  final String? phone;
+  final String? nickname;
+  final List<String> permissions;
+
+  /// 游客没有 userId；注册用户为 `user` 或 `admin`。
+  bool get isGuest => userId == null;
+
+  String get displayName {
+    final nick = nickname?.trim();
+    if (nick != null && nick.isNotEmpty) return nick;
+    final mail = email?.trim();
+    if (mail != null && mail.isNotEmpty) return mail.split('@').first;
+    final tel = phone?.trim();
+    if (tel != null && tel.isNotEmpty) return tel;
+    return '游客';
+  }
+
+  factory MeView.fromJson(Map<String, dynamic> json) => MeView(
+        role: json['role'] as String? ?? 'guest',
+        userId: _asNullableInt(json['userId']),
+        deviceFp: json['deviceFp'] as String?,
+        email: json['email'] as String?,
+        phone: json['phone'] as String?,
+        nickname: json['nickname'] as String?,
+        permissions: (json['permissions'] as List?)
+                ?.map((e) => e.toString())
+                .toList(growable: false) ??
+            const [],
+      );
+}
+
+/// 把服务器返回的相对文件地址（如 `/files/...`）拼成可访问的绝对地址。
+String resolveApiUrl(String baseUrl, String url) {
+  if (url.isEmpty) return url;
+  final uri = Uri.tryParse(url);
+  if (uri != null && uri.hasScheme) return url;
+  final trimmed = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+  return '$trimmed${url.startsWith('/') ? '' : '/'}$url';
+}
+
+/// 把 `#RRGGBB` / `RRGGBB` 解析成 ARGB 颜色；解析失败返回 null。
+int? parseHexColor(String? raw) {
+  if (raw == null) return null;
+  var hex = raw.trim();
+  if (hex.startsWith('#')) hex = hex.substring(1);
+  if (hex.length == 3) {
+    hex = hex.split('').map((c) => '$c$c').join();
+  }
+  if (hex.length != 6) return null;
+  final value = int.tryParse(hex, radix: 16);
+  if (value == null) return null;
+  return 0xFF000000 | value;
+}
+
+Uint8List bytesFromString(String text) => Uint8List.fromList(utf8.encode(text));

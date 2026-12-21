@@ -63,17 +63,17 @@ access 过期（2h）时用 refresh（30d）静默续期并重试一次；失败
 
 ## 本地运行
 
-前置：Docker 启动 PG（5433）/ Redis，服务端可启动。用户端依赖公开内容接口（见 `docs/api/public-content.md`）。
+前置：本机 PostgreSQL（5432）/ Redis 可用，服务端可启动。用户端依赖公开内容接口（见 `docs/api/public-content.md`）。
 
 ```bash
-# 1. 启动服务端（首次启动会执行 Flyway 迁移；默认 8080）
+# 1. 启动服务端（首次启动会执行 Flyway 迁移；默认 17080）
 #    本地演示素材注入（默认关闭）：把 data/seed/ai 中 69 张压缩后的本地测试图导入为上架公开图片
 cd apps/server
 WALLORA_SEED_LOCAL_ENABLED=true \
 WALLORA_ADMIN_EMAIL=admin@example.test WALLORA_ADMIN_PASSWORD=admin-pass-123 \
 mvn spring-boot:run
 
-# 2. 安装依赖并启动用户端（http://localhost:5173）
+# 2. 安装依赖并启动用户端（http://localhost:17001）
 cd apps/portal-web
 npm install
 npm run gen:api
@@ -82,8 +82,8 @@ npm run dev
 
 说明：
 
-- 开发服务器端口 **5173**，`/api` 与 `/files` 都代理到 `http://localhost:8080`（可用 `VITE_PROXY_TARGET` 覆盖）。
-- 服务端 CORS 白名单默认 `http://localhost:5173,http://localhost:8000`，请用 `http://localhost:5173` 访问。
+- 开发服务器端口 **17001**，`/api` 与 `/files` 都代理到 `http://localhost:17080`（可用 `VITE_PROXY_TARGET` 覆盖）。
+- 服务端 CORS 白名单默认 `http://localhost:17001,http://localhost:17000`，请用 `http://localhost:17001` 访问。
 - 本地素材注入由 `LocalSeedRunner`（`wallora.dev.seed.enabled`）执行：读取 `data/seed/ai/manifest.json`
   （或按分类 slug 分目录扫描），写入对象存储并调用领域方法 `Image.create(...)` + `publish(null)` 置为上架公开，
   来源 `local-ai`、许可标注 `本地测试素材（AI 生成）`；按 `(source, external_id)` 幂等，重复启动自动跳过。

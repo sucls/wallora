@@ -28,20 +28,20 @@ React + Vite + Ant Design 6 + TanStack Query。面向运营与审核，不做 C 
 ## 本地运行
 
 ```bash
-# 1. 启动服务端（默认 8080；需先 docker compose 起 PG/Redis）
+# 1. 启动服务端（默认 17080；需先 docker compose 起 PG/Redis）
 #    管理员账号通过环境变量引导创建（首次启动且邮箱未注册时）
 cd apps/server
 WALLORA_ADMIN_EMAIL=admin@example.test WALLORA_ADMIN_PASSWORD=admin-pass-123 mvn spring-boot:run
 
-# 2. 安装依赖并启动管理端（http://localhost:8000）
+# 2. 安装依赖并启动管理端（http://localhost:17000）
 cd apps/admin-web
 npm install
 npm run gen:api
 npm run dev
 ```
 
-- 开发服务器端口 8000，`/api` 与 `/files` 均代理到 `http://localhost:8080`（可用 `VITE_PROXY_TARGET` 覆盖）。
-- **请用 `http://localhost:8000` 访问**：服务端默认 CORS 白名单为 `http://localhost:5173,http://localhost:8000`，
+- 开发服务器端口 17000，`/api` 与 `/files` 均代理到 `http://localhost:17080`（可用 `VITE_PROXY_TARGET` 覆盖）。
+- **请用 `http://localhost:17000` 访问**：服务端默认 CORS 白名单为 `http://localhost:17001,http://localhost:17000`，
   用 `127.0.0.1` 访问会被后端的 CORS 校验拒绝（403）。
 - 令牌有效期 2 小时（无状态 JWT，无刷新自动续期），过期后任意接口 401 会自动回到登录页。
 
@@ -54,7 +54,7 @@ npm run smoke:ui     # 无头浏览器冒烟：登录 → 工作台 → 图片�
 
 `smoke:ui` 用本机 Edge（Chromium 内核，`playwright-core` 驱动，默认 `C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`，
 可用 `EDGE_PATH` 覆盖）跑真实页面，截图输出到 `.smoke/`（已忽略提交），若浏览器控制台有 error 则退出码为 1。
-需要先启动服务端与 `npm run dev`，并设置 `ADMIN_EMAIL` / `ADMIN_PASSWORD`（`ADMIN_WEB_URL` 可选，默认 `http://localhost:8000`）。
+需要先启动服务端与 `npm run dev`，并设置 `ADMIN_EMAIL` / `ADMIN_PASSWORD`（`ADMIN_WEB_URL` 可选，默认 `http://localhost:17000`）。
 
 ## 目录结构
 

@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code sources.config}，经管理服务保存 → 注册表刷新 → 管道跑通 → 原图与权利位落库。
  *
  * <p>默认跳过，显式开启：{@code WALLORA_LIVE=true mvn -pl apps/server test -Dtest=LiveDeclarativeApiTest}
- * 需要本地 PostgreSQL（5433）已启动且 Flyway 已迁移。可重复执行：已入库条目计入 skipped。
+ * 需要本地 PostgreSQL（5432）已启动且 Flyway 已迁移。可重复执行：已入库条目计入 skipped。
  */
 @SpringBootTest(properties = "wallora.ingest.schedule.enabled=false")
 @EnabledIfEnvironmentVariable(named = "WALLORA_LIVE", matches = "true")

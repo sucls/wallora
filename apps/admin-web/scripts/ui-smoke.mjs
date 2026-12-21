@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
-const baseUrl = process.env.ADMIN_WEB_URL ?? 'http://localhost:8000';
+const baseUrl = process.env.ADMIN_WEB_URL ?? 'http://localhost:17000';
 const email = process.env.ADMIN_EMAIL;
 const password = process.env.ADMIN_PASSWORD;
 const edgePath =

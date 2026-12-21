@@ -81,15 +81,15 @@
 
 ```bash
 # 游客
-curl -s -X POST http://localhost:8080/api/v1/auth/guest \
+curl -s -X POST http://localhost:17080/api/v1/auth/guest \
   -H 'Content-Type: application/json' -d '{"deviceFp":"a1b2c3d4e5f6a7b8c9d0"}'
 
 # 管理员登录（需先通过 WALLORA_ADMIN_EMAIL / WALLORA_ADMIN_PASSWORD 创建）
-TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
+TOKEN=$(curl -s -X POST http://localhost:17080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"account":"admin@example.com","password":"your-admin-password"}' \
   | python -c 'import sys,json;print(json.load(sys.stdin)["data"]["accessToken"])')
 
 # 管理端接口需管理员令牌
-curl -s http://localhost:8080/api/admin/sources -H "Authorization: Bearer $TOKEN"
+curl -s http://localhost:17080/api/admin/sources -H "Authorization: Bearer $TOKEN"
 ```

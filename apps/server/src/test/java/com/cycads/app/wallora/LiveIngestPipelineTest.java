@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 真实库全链路冒烟：连本地 PostgreSQL（5433），跑一次 Cleveland 采集并验证落库。
+ * 真实库全链路冒烟：连本地 PostgreSQL（5432），跑一次 Cleveland 采集并验证落库。
  * 默认跳过，需显式开启：{@code WALLORA_LIVE=true mvn -pl apps/server test -Dtest=LiveIngestPipelineTest}
  *
  * <p>管道幂等，可重复执行：已入库条目会被计入 skipped 而非重复写入。
