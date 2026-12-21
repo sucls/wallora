@@ -40,3 +40,9 @@ __pycache__/
 
 # TypeScript 增量构建缓存
 *.tsbuildinfo
+
+# 本地临时产物与测试凭据（绝不提交）
+tmp-migration/
+tmp-shots/
+docs/reference/
+USERS.md
