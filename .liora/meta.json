@@ -1,0 +1,58 @@
+{
+  "schema": "liora.project/v1",
+  "name": "wallora",
+  "tagline": "从 CC0 / 自有 AI 壁纸的采集入库与内容运营，到 Web 画廊、17 幕观赏特效和 Flutter 安卓端的一体化壁纸平台。",
+  "category": "后端架构",
+  "featured": true,
+  "highlights": [
+    "Spring Boot 4.2 多模块后端：JWT + RBAC、内容库、命名词库、声明式图源采集与入库校验组件链",
+    "存储可在线切换：本地磁盘与 S3 兼容对象存储（R2 / OSS / COS / MinIO）配置、探测、同步与即时切换",
+    "管理端 12 项运营菜单：工作台、图片库、分类标签、命名词库、首页主视觉、图源、采集任务、校验组件、用户角色与存储管理",
+    "用户端壁纸画廊：极光瀑布、探索筛选、灯箱详情与收藏，内置「幻映秀场」17 种沉浸式观赏特效",
+    "Flutter 安卓端：瀑布流、大类 / 小类筛选、全屏查看、收藏与登录、保存相册、设壁纸、主题背景、头像与悬浮导航，支持应用内检查更新",
+    "工程化与文档：Flyway V1–V15（33 表，模块前缀）、ArchUnit 依赖约束、Playwright UI 冒烟、Mermaid 架构 / 流程图与 17000–17099 端口规范"
+  ],
+  "stack": [
+    "Java 17",
+    "Spring Boot 4.2",
+    "Spring Security",
+    "Spring Data JPA",
+    "Flyway",
+    "PostgreSQL",
+    "Maven",
+    "React 19",
+    "Vite 8",
+    "TypeScript",
+    "Ant Design",
+    "TanStack Query",
+    "Flutter",
+    "Dart",
+    "Playwright",
+    "nginx",
+    "Docker"
+  ],
+  "quickStart": "```bash\n# 1. 数据库（二选一）：本机 PostgreSQL（5432）或 Docker Compose（5433）\n# docker compose -f deploy/compose/docker-compose.yml up -d\n\n# 2. 配置\ncp .env.example .env\n\n# 3. 构建并启动服务端（默认 17080，Flyway 自动迁移 V1–V15）\nmvn -B -DskipTests install\ncd apps/server && mvn spring-boot:run\n\n# 4. 自检\ncurl http://localhost:17080/api/v1/ping\n\n# 5. 管理端（17000 端口）\ncd apps/admin-web && npm install && npm run gen:api && npm run dev\n\n# 6. 用户端（17001 端口）\ncd apps/portal-web && npm install && npm run gen:api && npm run dev\n\n# 7. 安卓端（可选）\ncd apps/mobile && flutter pub get && flutter run\n```",
+  "links": [],
+  "screenshots": [
+    {
+      "file": "01-home.png",
+      "caption": "用户端首页：主视觉、极光瀑布与壁纸统计"
+    },
+    {
+      "file": "02-detail.png",
+      "caption": "图片详情灯箱：分辨率、标签、许可信息与下载入口"
+    },
+    {
+      "file": "03-explore.png",
+      "caption": "探索页：分类筛选、搜索与瀑布流壁纸"
+    },
+    {
+      "file": "04-stage.png",
+      "caption": "幻映秀场：17 种沉浸式壁纸观赏特效"
+    },
+    {
+      "file": "05-admin.png",
+      "caption": "管理端工作台：采集批次、图库概览与图源状态"
+    }
+  ]
+}
