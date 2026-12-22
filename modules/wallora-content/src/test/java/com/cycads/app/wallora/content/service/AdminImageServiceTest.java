@@ -52,7 +52,7 @@ class AdminImageServiceTest {
         Image img = Image.create(new ImageDraft(title, "Maker", null, null, "image",
                 1500, 2500, "#1E40AF", "CC0", null, rights,
                 "stub", "ext-" + id, null, OffsetDateTime.now(), null,
-                "images/stub/" + id + "/original.jpg", ImageVisibility.PUBLIC));
+                "images/stub/" + id + "/original.jpg", ImageVisibility.PUBLIC, null, null, null, null, null));
         ReflectionTestUtils.setField(img, "id", id);
         return img;
     }
@@ -105,7 +105,7 @@ class AdminImageServiceTest {
     }
 
     @Test
-    void visibilityPrivateHidesImageAndRestrictedCannotGoPublic() {
+    void visibilityPrivateHidesImageAndRestrictedCanStillGoPublic() {
         Image publicImage = image(1L, "公开图", publicRights());
         Image restricted = image(2L, "受限图", Map.of("canRedistribute", false, "canCommercial", true));
         when(imageRepository.findById(1L)).thenReturn(Optional.of(publicImage));
@@ -117,10 +117,25 @@ class AdminImageServiceTest {
         assertThat(publicImage.getVisibility()).isEqualTo(ImageVisibility.PRIVATE);
         assertThat(publicImage.getStatus()).isEqualTo(ImageStatus.PRIVATE);
 
-        assertThatThrownBy(() -> service.update(2L, 7L, new AdminImageService.AdminImageCommand(
-                null, null, false, "public", null, null, null, null)))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("权利位");
+        // 权利位不再阻断公开；私有转公开回到待审
+        service.update(2L, 7L, new AdminImageService.AdminImageCommand(
+                null, null, false, "public", null, null, null, null));
+        assertThat(restricted.getVisibility()).isEqualTo(ImageVisibility.PUBLIC);
+        assertThat(restricted.getStatus()).isEqualTo(ImageStatus.PENDING_REVIEW);
+    }
+
+    @Test
+    void updatePublishNotBlockedByStateOrRights() {
+        Image restricted = image(2L, "受限图", Map.of("canRedistribute", false, "canCommercial", false));
+        when(imageRepository.findById(2L)).thenReturn(Optional.of(restricted));
+        when(tagService.tagsOfImage(any())).thenReturn(List.of());
+
+        AdminImageService.AdminImageDetail detail = service.update(2L, 7L, new AdminImageService.AdminImageCommand(
+                null, null, false, null, "publish", null, null, null));
+
+        assertThat(detail.status()).isEqualTo("published");
+        assertThat(restricted.getVisibility()).isEqualTo(ImageVisibility.PUBLIC);
+        assertThat(restricted.getStatus()).isEqualTo(ImageStatus.PUBLISHED);
     }
 
     @Test
@@ -169,18 +184,49 @@ class AdminImageServiceTest {
 
     @Test
     void batchReportsPerItemFailuresWithoutAborting() {
-        Image ok = image(1L, "OK", publicRights());
-        Image restricted = image(2L, "受限", Map.of("canRedistribute", false, "canCommercial", true));
-        when(imageRepository.findById(1L)).thenReturn(Optional.of(ok));
-        when(imageRepository.findById(2L)).thenReturn(Optional.of(restricted));
+        Image published = image(1L, "已上架", publicRights());
+        published.publish(7L);
+        Image pending = image(2L, "待审", publicRights());
+        when(imageRepository.findById(1L)).thenReturn(Optional.of(published));
+        when(imageRepository.findById(2L)).thenReturn(Optional.of(pending));
 
         AdminImageService.BatchOutcome outcome = service.batch(7L, new AdminImageService.AdminImageBatch(
                 List.of(1L, 2L), null, null, null, null, null, null, null, null,
-                "setVisibility", "public", null, null, null, null, null));
+                "disable", null, null, null, null, null, null));
 
         assertThat(outcome.affected()).isEqualTo(1);
         assertThat(outcome.failed()).isEqualTo(1);
         assertThat(outcome.failures()).singleElement().asString().contains("#2");
+        assertThat(published.getStatus()).isEqualTo(ImageStatus.DISABLED);
+    }
+
+    @Test
+    void batchPublicAndPublishSucceedWithWarningsForRestrictedRights() {
+        Image restricted = image(2L, "受限", Map.of("canRedistribute", false, "canCommercial", true));
+        Image disabled = image(3L, "已下架", publicRights());
+        disabled.publish(7L);
+        disabled.disable("旧下架");
+        when(imageRepository.findById(2L)).thenReturn(Optional.of(restricted));
+        when(imageRepository.findById(3L)).thenReturn(Optional.of(disabled));
+
+        AdminImageService.BatchOutcome visibilityOutcome = service.batch(7L, new AdminImageService.AdminImageBatch(
+                List.of(2L), null, null, null, null, null, null, null, null,
+                "setVisibility", "public", null, null, null, null, null));
+        assertThat(visibilityOutcome.affected()).isEqualTo(1);
+        assertThat(visibilityOutcome.failed()).isZero();
+        assertThat(visibilityOutcome.warnings()).singleElement().asString()
+                .contains("#2").contains("权利位");
+        assertThat(restricted.getVisibility()).isEqualTo(ImageVisibility.PUBLIC);
+
+        AdminImageService.BatchOutcome publishOutcome = service.batch(7L, new AdminImageService.AdminImageBatch(
+                List.of(2L, 3L), null, null, null, null, null, null, null, null,
+                "publish", null, null, null, null, null, null));
+        assertThat(publishOutcome.affected()).isEqualTo(2);
+        assertThat(publishOutcome.failed()).isZero();
+        assertThat(publishOutcome.warnings()).anySatisfy(w -> assertThat(w).contains("#2").contains("权利位"));
+        assertThat(publishOutcome.warnings()).anySatisfy(w -> assertThat(w).contains("#3").contains("已下架"));
+        assertThat(restricted.getStatus()).isEqualTo(ImageStatus.PUBLISHED);
+        assertThat(disabled.getStatus()).isEqualTo(ImageStatus.PUBLISHED);
     }
 
     @Test
@@ -258,7 +304,7 @@ class AdminImageServiceTest {
         when(row.getOriginalKey()).thenReturn("images/stub/2/original.jpg");
         when(imageRepository.countAdminPage(null, "published", null, null, null, null, false, false))
                 .thenReturn(1L);
-        when(imageRepository.findAdminPage(null, "published", null, null, null, null, false, false, 0, 100))
+        when(imageRepository.findAdminPage(null, "published", null, null, null, null, false, false, 0, 200))
                 .thenReturn(List.of(row));
         when(tagService.tagsOfImages(anyList())).thenReturn(Map.of(2L, List.of(new ImageTagInfo(1L, "插画", "style"))));
 
@@ -267,7 +313,7 @@ class AdminImageServiceTest {
 
         assertThat(page.total()).isEqualTo(1L);
         assertThat(page.page()).isEqualTo(1);
-        assertThat(page.size()).isEqualTo(100);
+        assertThat(page.size()).isEqualTo(200);
         assertThat(page.items()).singleElement().satisfies(item -> {
             assertThat(item.ratio()).isEqualTo(1.6667);
             assertThat(item.tags()).extracting(ImageTagInfo::name).containsExactly("插画");

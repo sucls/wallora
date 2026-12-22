@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.spi;
 
+import com.cycads.app.wallora.common.error.BusinessException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -93,7 +94,7 @@ class IngestAdapterRegistryTest {
     @Test
     void unknownSourceFailsFast() {
         assertThatThrownBy(() -> registry.require("nope"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("未注册的图源");
     }
 

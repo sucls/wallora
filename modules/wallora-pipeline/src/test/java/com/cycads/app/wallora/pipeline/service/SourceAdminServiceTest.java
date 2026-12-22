@@ -202,6 +202,76 @@ class SourceAdminServiceTest {
     }
 
     @Test
+    void enablingPlaceholderWithoutRegisteredAdapterIsRejected() {
+        SourceEntity placeholder = SourceEntity.declared("x-twitter", "api", "pending.XTwitterAdapter（待接入）",
+                false, Map.of());
+        when(sourceRepository.findById(9L)).thenReturn(Optional.of(placeholder));
+        when(registry.find("x-twitter")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(9L, new SourceAdminService.UpdateSource(null, null, true)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST))
+                .hasMessageContaining("尚未注册适配器");
+        verify(sourceRepository, never()).save(any());
+        verify(registry, never()).reload();
+    }
+
+    @Test
+    void enablingConfiguredSourceValidatesConfigAndEnv() {
+        Map<String, Object> config = map(API_CONFIG);
+        config.put("name", "facebook");
+        config.put("headers", Map.of("X-Key", "${WALLORA_TEST_UNSET_ENV_7a}"));
+        SourceEntity existing = SourceEntity.declared("facebook", "api",
+                DeclarativeApiAdapter.class.getName(), false, config);
+        when(sourceRepository.findById(12L)).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> service.update(12L, new SourceAdminService.UpdateSource(null, null, true)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST))
+                .hasMessageContaining("WALLORA_TEST_UNSET_ENV_7a");
+        verify(sourceRepository, never()).save(any());
+    }
+
+    @Test
+    void enablingRegisteredBeanSourceWithEmptyConfigSucceeds() {
+        SourceEntity existing = SourceEntity.declared("cleveland", "api",
+                "com.cycads.app.wallora.ingest.adapter.api.builtin.ClevelandAdapter", false, Map.of());
+        when(sourceRepository.findById(7L)).thenReturn(Optional.of(existing));
+        when(registry.find("cleveland")).thenReturn(Optional.of(mock(com.cycads.app.wallora.ingest.spi.IngestAdapter.class)));
+
+        SourceAdminService.SourceView view = service.update(7L,
+                new SourceAdminService.UpdateSource(null, null, true));
+
+        assertThat(view.enabled()).isTrue();
+        verify(registry).reload();
+    }
+
+    @Test
+    void homepageIsValidatedSavedAndCanBeCleared() {
+        when(sourceRepository.existsByName("home-src")).thenReturn(false);
+        SourceAdminService.SourceView created = service.create(new SourceAdminService.CreateSource(
+                "home-src", "api", map(API_CONFIG), true, " https://example.org/ "));
+        assertThat(created.homepageUrl()).isEqualTo("https://example.org/");
+
+        assertThatThrownBy(() -> service.create(new SourceAdminService.CreateSource(
+                "bad-home", "api", map(API_CONFIG), true, "ftp://example.org")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST))
+                .hasMessageContaining("官网地址");
+
+        SourceEntity existing = SourceEntity.declared("home-src", "api",
+                DeclarativeApiAdapter.class.getName(), true, Map.of());
+        when(sourceRepository.findById(30L)).thenReturn(Optional.of(existing));
+        SourceAdminService.SourceView updated = service.update(30L,
+                new SourceAdminService.UpdateSource(null, null, null, "https://example.org/docs"));
+        assertThat(updated.homepageUrl()).isEqualTo("https://example.org/docs");
+
+        SourceAdminService.SourceView cleared = service.update(30L,
+                new SourceAdminService.UpdateSource(null, null, null, ""));
+        assertThat(cleared.homepageUrl()).isNull();
+    }
+
+    @Test
     void updateUnknownIdReturnsNotFound() {
         when(sourceRepository.findById(99L)).thenReturn(Optional.empty());
 

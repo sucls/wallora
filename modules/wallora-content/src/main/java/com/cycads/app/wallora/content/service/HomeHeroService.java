@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.service;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.content.domain.HomeHeroSlot;
@@ -10,6 +11,7 @@ import com.cycads.app.wallora.content.query.HomeHeroSlotRepository;
 import com.cycads.app.wallora.content.query.ImageCard;
 import com.cycads.app.wallora.content.query.ImageRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,21 +23,26 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 首页主视觉服务：门户首页首屏右侧展示的图片（最多 3 张），管理端可人工配置，未配置时自动取最新上架。
+ * 首屏精选服务：管理端人工配置的首页精选图片，未配置时自动取最新上架。
  *
- * <p>规则：
+ * <p>展示规则：
  * <ul>
- *   <li>人工配置优先，按 sort_order 升序展示；</li>
+ *   <li>人工配置优先，按 sort_order 升序展示；公开接口返回全部生效配置（最多 {@link #MAX_ITEMS} 张）；</li>
+ *   <li>门户 Web 首屏版式固定 3 个槽位，只取返回列表的前 {@link #PC_SLOTS} 张；APP 首页横向条展示全部；</li>
  *   <li>只允许配置「已上架 + 公开可见」的图片，避免首页出现无法访问的内容；</li>
- *   <li>配置为空时自动回退到最新上架 3 张；配置不足 3 张或部分图片失效时，用最新上架补齐槽位，保持版式稳定。</li>
+ *   <li>配置为空时自动回退到最新上架 3 张；生效图片不足 3 张时用最新上架补齐，保持 PC 版式稳定。</li>
  * </ul>
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class HomeHeroService {
 
-    /** 首页主视觉最多展示的图片数量（与前台版式 3 个槽位一一对应）。 */
-    public static final int MAX_SLOTS = 3;
+    /** 门户 Web 首屏固定展示的槽位数（只取列表前 3 张），也是生效图片不足时的自动补齐下限。 */
+    public static final int PC_SLOTS = 3;
+
+    /** 首屏精选允许配置的最大图片数（APP 首页横向展示全部，PC 只取前 {@link #PC_SLOTS} 张）。 */
+    public static final int MAX_ITEMS = 10;
 
     private final HomeHeroSlotRepository slotRepository;
     private final ImageRepository imageRepository;
@@ -59,7 +66,7 @@ public class HomeHeroService {
     public record HomeHeroConfig(boolean auto, List<HomeHeroItem> items) {
     }
 
-    /** 公开端主视觉列表（只含已上架 + 公开可见，且尽量补足 3 张）。 */
+    /** 公开端主视觉列表：返回全部生效配置（最多 {@link #MAX_ITEMS} 张），只含已上架 + 公开可见；不足 3 张时补齐到 3 张。 */
     @Transactional(readOnly = true)
     public List<HomeHeroItem> publicHero() {
         List<HomeHeroItem> configured = loadConfigured().stream()
@@ -68,23 +75,27 @@ public class HomeHeroService {
         Set<Long> used = new HashSet<>();
         List<HomeHeroItem> result = new ArrayList<>();
         for (HomeHeroItem item : configured) {
-            if (result.size() >= MAX_SLOTS) {
+            if (result.size() >= MAX_ITEMS) {
                 break;
             }
             if (used.add(item.id())) {
                 result.add(item);
             }
         }
-        if (result.size() < MAX_SLOTS) {
+        if (result.size() < PC_SLOTS) {
             for (ImageCard card : imageRepository.findPageByKeyset(
-                    null, null, null, Long.MAX_VALUE, MAX_SLOTS + used.size())) {
-                if (result.size() >= MAX_SLOTS) {
+                    null, null, null, Long.MAX_VALUE, PC_SLOTS + used.size())) {
+                if (result.size() >= PC_SLOTS) {
                     break;
                 }
                 if (used.add(card.getId())) {
                     result.add(fromCard(card));
                 }
             }
+        }
+        if (log.isTraceEnabled()) {
+            log.trace("公开首屏精选查询: 配置生效={} 返回={} ids={}", configured.size(), result.size(),
+                    result.stream().map(HomeHeroItem::id).toList());
         }
         return result;
     }
@@ -102,7 +113,7 @@ public class HomeHeroService {
     /**
      * 保存人工配置。传空列表表示清空配置、恢复自动模式。
      *
-     * @param imageIds 按展示顺序排列的图片 ID，最多 {@link #MAX_SLOTS} 张，不可重复
+     * @param imageIds 按展示顺序排列的图片 ID，最多 {@link #MAX_ITEMS} 张，不可重复
      */
     @Transactional
     public HomeHeroConfig save(List<Long> imageIds) {
@@ -111,11 +122,10 @@ public class HomeHeroService {
         int order = 0;
         for (Long imageId : normalized) {
             Image image = imageRepository.findById(imageId)
-                    .orElseThrow(() -> new BusinessException(ErrorCode.BAD_REQUEST, "图片不存在: " + imageId));
+                    .orElseThrow(() -> ContentException.badRequest("图片不存在: " + imageId));
             if (image.getStatus() != ImageStatus.PUBLISHED
                     || image.getVisibility() != ImageVisibility.PUBLIC) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST,
-                        "只能选择已上架且公开可见的图片：" + image.getTitle());
+                throw ContentException.badRequest("只能选择已上架且公开可见的图片：" + image.getTitle());
             }
             slots.add(HomeHeroSlot.create(imageId, order++));
         }
@@ -126,6 +136,7 @@ public class HomeHeroService {
             slotRepository.saveAll(slots);
             slotRepository.flush();
         }
+        log.info("保存首屏精选配置: 数量={} ids={}", normalized.size(), normalized);
         return adminConfig();
     }
 
@@ -136,14 +147,14 @@ public class HomeHeroService {
         LinkedHashSet<Long> unique = new LinkedHashSet<>();
         for (Long id : imageIds) {
             if (id == null) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "图片 ID 不可为空");
+                throw ContentException.badRequest("图片 ID 不可为空");
             }
             if (!unique.add(id)) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "主视觉图片不可重复: " + id);
+                throw ContentException.badRequest("首屏精选图片不可重复: " + id);
             }
         }
-        if (unique.size() > MAX_SLOTS) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "首页主视觉最多配置 " + MAX_SLOTS + " 张图片");
+        if (unique.size() > MAX_ITEMS) {
+            throw ContentException.badRequest("首屏精选最多配置 " + MAX_ITEMS + " 张图片");
         }
         return List.copyOf(unique);
     }
@@ -161,12 +172,12 @@ public class HomeHeroService {
     }
 
     private List<HomeHeroItem> latestPublic(Set<Long> excluded) {
-        int fetch = MAX_SLOTS + excluded.size();
+        int fetch = PC_SLOTS + excluded.size();
         List<ImageCard> rows = imageRepository.findPageByKeyset(null, null, null, Long.MAX_VALUE, fetch);
         List<HomeHeroItem> result = new ArrayList<>();
         Set<Long> used = new HashSet<>(excluded);
         for (ImageCard card : rows) {
-            if (result.size() >= MAX_SLOTS) {
+            if (result.size() >= PC_SLOTS) {
                 break;
             }
             if (used.add(card.getId())) {

@@ -211,17 +211,17 @@ try {
   );
   await page.getByPlaceholder('搜索词条').fill('');
 
-  // 3.6 首页主视觉：3 个槽位、自动模式提示、选图抽屉
-  await page.getByRole('menuitem', { name: /首页主视觉/ }).click();
+  // 3.6 首屏精选：3 个槽位、自动模式提示、选图抽屉
+  await page.getByRole('menuitem', { name: /首屏精选/ }).click();
   await page.waitForURL('**/content/home-hero');
   await page.waitForSelector('h1#home-hero-title');
   await page.waitForSelector('.home-hero-slot');
   const heroSlots = await page.locator('.home-hero-slot').count();
-  assert(heroSlots === 3, `首页主视觉应有 3 个槽位，实际 ${heroSlots}`);
+  assert(heroSlots === 3, `首屏精选应有 3 个槽位，实际 ${heroSlots}`);
   await page.waitForSelector('.home-hero-slot.has-image img');
   assert(
     (await page.locator('.admin-page').innerText()).includes('展示规则'),
-    '首页主视觉页应展示展示规则说明',
+    '首屏精选页应展示展示规则说明',
   );
   const headerPick = page.locator('.home-hero-board-head button', { hasText: '选择图片' });
   if (await headerPick.isEnabled()) {
@@ -231,7 +231,7 @@ try {
   }
   await page.waitForSelector('.home-hero-pick-card');
   const pickCards = await page.locator('.home-hero-pick-card').count();
-  assert(pickCards > 0, '主视觉选图抽屉应展示已上架图片');
+  assert(pickCards > 0, '精选选图抽屉应展示已上架图片');
   await page.locator('.ant-drawer').last().getByRole('button', { name: /完成/ }).click();
   await page.waitForSelector('.home-hero-picker-grid', { state: 'hidden' });
   await page.screenshot({ path: shot('07d-home-hero.png') });
@@ -271,11 +271,13 @@ try {
   await page.getByRole('button', { name: /取\s*消/ }).click();
   await page.getByText('图源名称', { exact: true }).waitFor({ state: 'hidden' });
 
-  // 6. 采集批次：表格在表格内部滚动（页面不滚动），并跑一次采集打开条目抽屉
+  // 6. 采集任务：任务列表 / 执行日志两个视图，表格在表格内部滚动（页面不滚动），并跑一次采集打开条目抽屉
   await page.getByRole('menuitem', { name: /采集任务/ }).click();
   await page.waitForURL('**/ingest/batches');
   await page.waitForSelector('h1#batches-title');
-  await page.waitForSelector('.ant-table-row');
+  await page.waitForSelector('.ingest-view-bar');
+  await page.locator('.ingest-view-bar .ant-segmented-item', { hasText: '执行日志' }).click();
+  await page.waitForSelector('.batches-table-card .ant-table-row');
   await page.waitForLoadState('networkidle');
   const batchesScroll = await page.evaluate(() => {
     const content = document.querySelector('.admin-content');
@@ -303,6 +305,13 @@ try {
   await page.screenshot({ path: shot('14-batch-items.png') });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
+
+  // 6b. 「运行采集」自动生成任务：切回任务列表应能看到任务行（含最近执行摘要）
+  await page.locator('.ingest-view-bar .ant-segmented-item', { hasText: '任务列表' }).click();
+  await page.waitForSelector('.batches-table-card .ant-table-row', { timeout: 20000 });
+  assert(await page.getByRole('button', { name: /新建任务/ }).isVisible(), '采集任务页应有「新建任务」入口');
+  assert((await page.locator('.batches-table-card .ant-table-row').count()) > 0, '运行采集后任务列表应出现任务');
+  await page.screenshot({ path: shot('13b-tasks.png') });
 
   // 7. 用户管理 / 角色管理 / 存储管理
   await page.getByRole('menuitem', { name: /用户管理/ }).click();

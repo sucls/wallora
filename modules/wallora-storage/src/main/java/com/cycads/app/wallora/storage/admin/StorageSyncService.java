@@ -1,11 +1,13 @@
 package com.cycads.app.wallora.storage.admin;
 
+import com.cycads.app.wallora.storage.error.StorageException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.storage.StorageProperties;
 import com.cycads.app.wallora.storage.StorageRuntime;
 import com.cycads.app.wallora.storage.s3.S3Clients;
 import com.cycads.app.wallora.storage.s3.S3Properties;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -34,6 +36,7 @@ import java.util.stream.Stream;
  * 切换到 s3 前先探测目标桶连通性，不可用则拒绝切换，避免把线上图片地址切到不可达端点。
  * 同步按 key 原样复制（{@code images/...}、{@code raw/...}），幂等：目标已存在且大小一致则跳过。
  */
+@Slf4j
 @Service
 public class StorageSyncService {
 
@@ -109,17 +112,16 @@ public class StorageSyncService {
     public StorageInventory switchProvider(String provider) {
         String normalized = provider == null ? "" : provider.trim().toLowerCase(Locale.ROOT);
         if (!StorageRuntime.PROVIDER_LOCAL.equals(normalized) && !StorageRuntime.PROVIDER_S3.equals(normalized)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "存储提供方仅支持 local / s3: " + provider);
+            throw StorageException.badRequest("存储提供方仅支持 local / s3: " + provider);
         }
         if (StorageRuntime.PROVIDER_S3.equals(normalized)) {
             StorageRuntime.S3Config config = runtime.s3Config();
             if (!config.configured()) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST,
-                        "请先完善并保存 S3 配置（Bucket / Access Key / Secret Key 必填）");
+                throw StorageException.badRequest("请先完善并保存 S3 配置（Bucket / Access Key / Secret Key 必填）");
             }
             ProbeResult result = probeConfig(config);
             if (!result.reachable()) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "S3 连接不可用，未切换：" + result.message());
+                throw StorageException.badRequest("S3 连接不可用，未切换：" + result.message());
             }
         }
         runtime.switchProvider(normalized);
@@ -170,6 +172,7 @@ public class StorageSyncService {
         }
         long startedAt = System.currentTimeMillis();
         if (!Files.isDirectory(localRoot)) {
+            log.warn("同步到 S3 中止，本地存储目录不存在: root={}", localRoot);
             return new SyncReport(0, 0, 0, 0, 0L, List.of("本地存储目录不存在: " + localRoot),
                     System.currentTimeMillis() - startedAt);
         }
@@ -179,6 +182,8 @@ public class StorageSyncService {
         long bytesUploaded = 0L;
         List<String> failures = new ArrayList<>();
         List<Path> files = objectFiles();
+        log.info("开始同步本地对象到 S3: bucket={} overwrite={} 文件数={}",
+                config.bucket(), overwrite, files.size());
         S3Properties properties = StorageRuntime.toProperties(config);
         try (S3Client client = S3Clients.client(properties)) {
             for (Path file : files) {
@@ -206,8 +211,16 @@ public class StorageSyncService {
             }
         }
         int failed = scanned - uploaded - skipped;
+        long costMs = System.currentTimeMillis() - startedAt;
+        if (failed > 0) {
+            log.warn("同步本地对象到 S3 完成（存在失败）: bucket={} scanned={} uploaded={} skipped={} failed={} 耗时={}ms 示例={}",
+                    config.bucket(), scanned, uploaded, skipped, failed, costMs, failures);
+        } else {
+            log.info("同步本地对象到 S3 完成: bucket={} scanned={} uploaded={} skipped={} bytes={} 耗时={}ms",
+                    config.bucket(), scanned, uploaded, skipped, bytesUploaded, costMs);
+        }
         return new SyncReport(scanned, uploaded, skipped, failed, bytesUploaded,
-                List.copyOf(failures), System.currentTimeMillis() - startedAt);
+                List.copyOf(failures), costMs);
     }
 
     /**

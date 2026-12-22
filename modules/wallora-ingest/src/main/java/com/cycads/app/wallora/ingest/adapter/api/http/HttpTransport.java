@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.adapter.api.http;
 
+import com.cycads.app.wallora.ingest.error.IngestException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
@@ -24,7 +25,7 @@ public interface HttpTransport {
         public Request {
             method = (method == null || method.isBlank()) ? "GET" : method.toUpperCase(Locale.ROOT);
             if (url == null || url.isBlank()) {
-                throw new IllegalArgumentException("请求 URL 不可为空");
+                throw IngestException.illegalArgument("请求 URL 不可为空");
             }
             headers = headers == null ? Map.of() : Map.copyOf(headers);
         }

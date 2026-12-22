@@ -1,15 +1,13 @@
 package com.cycads.app.wallora.pipeline.service;
 
-import com.cycads.app.wallora.common.error.BusinessException;
-import com.cycads.app.wallora.common.error.ErrorCode;
-import com.cycads.app.wallora.content.domain.Category;
 import com.cycads.app.wallora.content.domain.Image;
-import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.ImageRepository;
 import com.cycads.app.wallora.pipeline.domain.IngestBatch;
 import com.cycads.app.wallora.pipeline.domain.IngestItem;
+import com.cycads.app.wallora.pipeline.domain.IngestTask;
 import com.cycads.app.wallora.pipeline.query.IngestBatchRepository;
 import com.cycads.app.wallora.pipeline.query.IngestItemRepository;
+import com.cycads.app.wallora.pipeline.query.IngestTaskRepository;
 import com.cycads.app.wallora.pipeline.query.SourceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,9 +19,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
- * 采集运营入口的编排层：手工触发批次、查看批次与条目状态。
+ * 采集运营入口的查询编排：查看执行日志（批次）与逐条状态；手工触发委托 {@link IngestTaskService}。
  *
  * <p>控制器只依赖本服务的返回视图，不直接接触实体与仓储（ArchUnit 的 api 边界规则）。
  * 触发失败按错误码区分：图源未注册 / 参数不合法 → 400；图源停用 → 409；发现或取图失败 → 502。
@@ -33,8 +35,14 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class IngestAdminService {
 
+    /**
+     * 执行日志（批次）视图。{@code taskId}/{@code taskName} 仅在由采集任务执行（含「运行采集」自动建任务）
+     * 时非空；定时、推送等无任务批次为空。
+     */
     public record BatchView(
             Long id,
+            Long taskId,
+            String taskName,
             Long sourceId,
             String trigger,
             Map<String, Object> params,
@@ -46,8 +54,8 @@ public class IngestAdminService {
             int skipped,
             int failed
     ) {
-        static BatchView of(IngestBatch b) {
-            return new BatchView(b.getId(), b.getSourceId(), b.getTrigger(), b.getParams(),
+        static BatchView of(IngestBatch b, String taskName) {
+            return new BatchView(b.getId(), b.getTaskId(), taskName, b.getSourceId(), b.getTrigger(), b.getParams(),
                     b.getStartedAt(), b.getFinishedAt(), b.getNDiscovered(), b.getNFetched(),
                     b.getNPublished(), b.getNSkipped(), b.getNFailed());
         }
@@ -75,62 +83,45 @@ public class IngestAdminService {
         }
     }
 
-    private final IngestPipeline pipeline;
+    private final IngestTaskService taskService;
+    private final IngestTaskRepository taskRepository;
     private final IngestBatchRepository batchRepository;
     private final IngestItemRepository itemRepository;
-    private final CategoryRepository categoryRepository;
-    private final ImageRepository imageRepository;
     private final SourceRepository sourceRepository;
+    private final ImageRepository imageRepository;
 
-    /** 手工触发一次采集（同步执行）。 */
+    /** 手工触发一次采集（同步执行）：自动创建任务并执行，返回批次摘要。 */
     public IngestPipeline.BatchSummary trigger(String source, String query, int limit) {
         return trigger(source, query, limit, null);
     }
 
     /**
-     * 按分类触发采集：传入 {@code categorySlug} 时，若请求没给 query，则用分类配置的
-     * {@code searchKeyword}（为空回退 slug）填入适配器模板；新入库图片归入该分类。
+     * 按分类触发采集：自动创建任务后执行；检索词为空时由任务服务回退分类的 {@code searchKeyword}
+     * （为空回退 slug），新入库图片归入该分类。
      */
     public IngestPipeline.BatchSummary trigger(String source, String query, int limit, String categorySlug) {
-        if (source == null || source.isBlank()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "source 不可为空");
-        }
-        Category category = resolveCategory(categorySlug);
-        String effectiveQuery = query == null ? "" : query.trim();
-        if (effectiveQuery.isEmpty() && category != null) {
-            String kw = category.getSearchKeyword();
-            effectiveQuery = (kw == null || kw.isBlank()) ? category.getSlug() : kw.trim();
-        }
-        try {
-            return pipeline.run(source.trim(), effectiveQuery, limit, "manual",
-                    category == null ? null : category.getId());
-        } catch (BusinessException e) {
-            throw e;
-        } catch (IllegalArgumentException e) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, e.getMessage());
-        } catch (RuntimeException e) {
-            log.warn("手工触发采集失败: source={}", source, e);
-            throw new BusinessException(ErrorCode.INGEST_ADAPTER_FAILED, "采集失败: " + e.getMessage());
-        }
-    }
-
-    private Category resolveCategory(String categorySlug) {
-        if (categorySlug == null || categorySlug.isBlank()) {
-            return null;
-        }
-        String slug = categorySlug.trim();
-        return categoryRepository.findBySlug(slug)
-                .filter(c -> "active".equals(c.getStatus()))
-                .orElseThrow(() -> new BusinessException(ErrorCode.BAD_REQUEST, "分类不存在: " + slug));
+        log.info("手工触发采集: source={} query={} limit={} categorySlug={}", source, query, limit, categorySlug);
+        return taskService.runQuick(source, query, limit, categorySlug, null);
     }
 
     @Transactional(readOnly = true)
     public List<BatchView> recentBatches() {
-        return batchRepository.findTop50ByOrderByIdDesc().stream().map(BatchView::of).toList();
+        log.trace("查询最近采集批次");
+        List<IngestBatch> batches = batchRepository.findTop50ByOrderByIdDesc();
+        Set<Long> taskIds = batches.stream().map(IngestBatch::getTaskId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, String> taskNames = taskIds.isEmpty() ? Map.of()
+                : taskRepository.findAllById(taskIds).stream()
+                        .collect(Collectors.toMap(IngestTask::getId, IngestTask::getName));
+        return batches.stream()
+                .map(batch -> BatchView.of(batch,
+                        batch.getTaskId() == null ? null : taskNames.get(batch.getTaskId())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ItemView> batchItems(Long batchId) {
+        log.trace("查询采集批次条目: batchId={}", batchId);
         List<IngestItem> items = itemRepository.findByBatchIdOrderByIdAsc(batchId);
         Map<Long, String> sourceNames = new HashMap<>();
         List<ItemView> views = new ArrayList<>(items.size());

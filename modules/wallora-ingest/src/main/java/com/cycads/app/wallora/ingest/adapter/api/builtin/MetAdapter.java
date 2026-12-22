@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.adapter.api.builtin;
 
+import com.cycads.app.wallora.ingest.error.IngestException;
 import com.cycads.app.wallora.ingest.spi.AdapterType;
 import com.cycads.app.wallora.ingest.model.Candidate;
 import com.cycads.app.wallora.ingest.model.DiscoverRequest;
@@ -70,7 +71,7 @@ public class MetAdapter implements IngestAdapter {
     @Override
     public List<Candidate> discover(DiscoverRequest request) {
         if (request.query() == null || request.query().isBlank()) {
-            throw new IllegalArgumentException("Met 检索词不可为空");
+            throw IngestException.illegalArgument("Met 检索词不可为空");
         }
         int limit = Math.max(1, Math.min(request.maxResults(), 50));
         String searchUrl = baseUrl + "/v1.1/search?q=" + URLEncoder.encode(request.query(), StandardCharsets.UTF_8)
@@ -144,6 +145,7 @@ public class MetAdapter implements IngestAdapter {
                 .licenseUrl(LICENSE_URL)
                 .rightsFlags(RightsFlags.publicDomain())
                 .categoryHint("art")
+                .originalUrl(candidate.ref())
                 .build();
     }
 

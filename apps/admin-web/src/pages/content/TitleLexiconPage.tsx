@@ -33,7 +33,8 @@ import PageHeader from '../../components/PageHeader';
 import { useTableScrollY } from '../../hooks/useTableScrollY';
 import { errorMessage } from '../../shared/format';
 import { listCategories } from '../../services/categories';
-import { TAG_TYPE_LABELS, listTags, type TagType } from '../../services/tags';
+import { listTags } from '../../services/tags';
+import { useTagTypes } from '../../shared/tagTypes';
 import {
   TITLE_TERM_COLORS,
   TITLE_TERM_KINDS,
@@ -111,6 +112,7 @@ export default function TitleLexiconPage() {
     queryKey: ['tags'],
     queryFn: () => listTags(),
   });
+  const { types: tagTypes } = useTagTypes();
   const termsQuery = useQuery({
     queryKey: ['title-terms', { themeKey: selectedTheme, kind: kindFilter, q: keyword.trim() }],
     queryFn: () =>
@@ -147,16 +149,15 @@ export default function TitleLexiconPage() {
 
   const tagSelectOptions = useMemo(() => {
     const tags = tagsQuery.data ?? [];
-    const order: TagType[] = ['style', 'subject', 'color', 'place'];
-    return order
+    return tagTypes
       .map((type) => ({
-        label: TAG_TYPE_LABELS[type],
+        label: type.label,
         options: tags
-          .filter((tag) => tag.type === type)
+          .filter((tag) => tag.type === type.code)
           .map((tag) => ({ value: tag.id, label: tag.name })),
       }))
       .filter((group) => group.options.length > 0);
-  }, [tagsQuery.data]);
+  }, [tagsQuery.data, tagTypes]);
 
   const invalidateLexicon = () => {
     void queryClient.invalidateQueries({ queryKey: ['title-themes'] });
@@ -501,70 +502,72 @@ export default function TitleLexiconPage() {
         />
       ) : null}
 
-      <div className="lex-theme-strip" aria-label="命名主题">
-        <button
-          type="button"
-          className={`lex-theme-card lex-theme-card--all ${selectedTheme == null ? 'is-active' : ''}`}
-          onClick={() => setSelectedTheme(null)}
-        >
-          <span className="lex-theme-head">
-            <span className="lex-theme-name">
-              <span className="lex-theme-icon" aria-hidden="true">
-                <FontColorsOutlined />
-              </span>
-              全部主题
-            </span>
-          </span>
-          <span className="lex-theme-meta">
-            {themes.length} 个主题 · {themes.reduce((sum, theme) => sum + theme.prefixCount + theme.suffixCount + theme.standaloneCount, 0)} 个词条
-          </span>
-        </button>
-        {themes.map((theme) => (
-          <div
-            key={theme.themeKey}
-            role="button"
-            tabIndex={0}
-            className={`lex-theme-card ${selectedTheme === theme.themeKey ? 'is-active' : ''} ${theme.enabled ? '' : 'is-disabled'}`}
-            onClick={() => setSelectedTheme(theme.themeKey)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                setSelectedTheme(theme.themeKey);
-              }
-            }}
-          >
-            <span className="lex-theme-head">
-              <span className="lex-theme-name">
-                <span className="lex-theme-icon" aria-hidden="true">
-                  <FontColorsOutlined />
+      <div
+        className="lex-theme-strip"
+        aria-label="命名主题"
+        // 主题条单行横向滚动：鼠标滚轮在条上滚动时转成横向滚动，方便浏览较多主题
+        onWheel={(event) => {
+          const el = event.currentTarget;
+          if (el.scrollWidth <= el.clientWidth) {
+            return;
+          }
+          if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+            el.scrollLeft += event.deltaY;
+          }
+        }}
+      >
+        {themes.map((theme) => {
+          const active = selectedTheme === theme.themeKey;
+          const toggle = () => setSelectedTheme(active ? null : theme.themeKey);
+          return (
+            <div
+              key={theme.themeKey}
+              role="button"
+              tabIndex={0}
+              aria-pressed={active}
+              title={active ? '再次点击查看全部词条' : undefined}
+              className={`lex-theme-card ${active ? 'is-active' : ''} ${theme.enabled ? '' : 'is-disabled'}`}
+              onClick={toggle}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  toggle();
+                }
+              }}
+            >
+              <span className="lex-theme-head">
+                <span className="lex-theme-name">
+                  <span className="lex-theme-icon" aria-hidden="true">
+                    <FontColorsOutlined />
+                  </span>
+                  {theme.name}
                 </span>
-                {theme.name}
+                <button
+                  type="button"
+                  className="lex-theme-edit-btn"
+                  aria-label={`设置主题 ${theme.name}`}
+                  title="主题设置与别名"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openEditTheme(theme);
+                  }}
+                >
+                  <EditOutlined />
+                </button>
               </span>
-              <button
-                type="button"
-                className="lex-theme-edit-btn"
-                aria-label={`设置主题 ${theme.name}`}
-                title="主题设置与别名"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openEditTheme(theme);
-                }}
-              >
-                <EditOutlined />
-              </button>
-            </span>
-            <span className="lex-theme-key mono">{theme.themeKey}</span>
-            <span className="lex-theme-meta">
-              意象 {theme.prefixCount} · 名词 {theme.suffixCount} · 独立 {theme.standaloneCount}
-            </span>
-            <span className="lex-theme-meta">
-              独立概率 {theme.standalonePercent}%{theme.enabled ? '' : ' · 已停用'}
-            </span>
-            <span className="lex-theme-meta">
-              关联 分类 {(theme.categories ?? []).length} · 标签 {(theme.tags ?? []).length}
-            </span>
-          </div>
-        ))}
+              <span className="lex-theme-key mono">{theme.themeKey}</span>
+              <span className="lex-theme-meta">
+                意象 {theme.prefixCount} · 名词 {theme.suffixCount} · 独立 {theme.standaloneCount}
+              </span>
+              <span className="lex-theme-meta">
+                独立概率 {theme.standalonePercent}%{theme.enabled ? '' : ' · 已停用'}
+              </span>
+              <span className="lex-theme-meta">
+                关联 分类 {(theme.categories ?? []).length} · 标签 {(theme.tags ?? []).length}
+              </span>
+            </div>
+          );
+        })}
         <button type="button" className="lex-theme-card lex-theme-card--add" onClick={openCreateTheme}>
           <span className="lex-theme-name">
             <PlusOutlined /> 新增主题

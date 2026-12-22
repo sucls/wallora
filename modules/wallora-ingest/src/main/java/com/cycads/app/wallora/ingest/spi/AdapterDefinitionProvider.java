@@ -24,6 +24,16 @@ public interface AdapterDefinitionProvider {
         return false;
     }
 
+    /**
+     * 同类型（覆盖型 / 严格型）提供方之间的合并顺序，数值越大越晚应用、优先级越高。
+     *
+     * <p>约定：内置预设 10 &lt; YAML 20 &lt; 外部预设 50 &lt; 数据库 100（ADR-009）；
+     * 注册表先按 {@link #overrides()} 再按本值排序。
+     */
+    default int order() {
+        return 0;
+    }
+
     /** 当前生效的适配器列表。实现可随时被注册表调用（例如 reload 时）。 */
     List<IngestAdapter> adapters();
 }

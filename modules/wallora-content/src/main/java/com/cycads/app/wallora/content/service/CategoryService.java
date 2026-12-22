@@ -1,11 +1,13 @@
 package com.cycads.app.wallora.content.service;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.content.domain.Category;
 import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.CategorySummary;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,7 @@ import java.util.Optional;
  * <p>两级结构（类目 → 分类）：父级图片数 = 自身图片数 + 直接子分类图片数；
  * 公开接口返回树形结构，叶子节点 children 为空数组。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CategoryService {
@@ -91,6 +94,7 @@ public class CategoryService {
             out.add(new CategoryNode(root.getId(), root.getName(), root.getSlug(), total,
                     root.getParentId(), children));
         }
+        log.trace("分类树查询: 行数={} 根节点={} 子节点组={}", rows.size(), roots.size(), childrenByParent.size());
         return out;
     }
 
@@ -129,17 +133,18 @@ public class CategoryService {
         try {
             category = Category.create(command.name(), slug,
                     command.sort() == null ? 0 : command.sort(), parentId, command.searchKeyword());
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         Category saved = categoryRepository.save(category);
+        log.info("新增分类: id={} slug={} parentId={}", saved.getId(), saved.getSlug(), saved.getParentId());
         return toAdminView(saved, 0L);
     }
 
     @Transactional
     public AdminCategoryView update(Long id, CategoryCommand command) {
         Category category = categoryRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "分类不存在: " + id));
+                .orElseThrow(() -> ContentException.notFound("分类不存在: " + id));
         String slug = normalizeSlug(command.slug());
         ensureSlugAvailable(slug, id);
         Long parentId = validateParent(command.parentId(), id);
@@ -147,10 +152,11 @@ public class CategoryService {
             category.update(command.name(), slug,
                     command.sort() == null ? category.getSort() : command.sort(),
                     parentId, command.searchKeyword());
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         Category saved = categoryRepository.save(category);
+        log.info("修改分类: id={} slug={} parentId={}", saved.getId(), saved.getSlug(), saved.getParentId());
         long ownCount = categoryRepository.findActiveWithCounts().stream()
                 .filter(c -> c.getId().equals(id))
                 .mapToLong(CategoryService::countOf)
@@ -203,6 +209,6 @@ public class CategoryService {
     }
 
     private static BusinessException bad(String message) {
-        return new BusinessException(ErrorCode.BAD_REQUEST, message);
+        return ContentException.badRequest(message);
     }
 }

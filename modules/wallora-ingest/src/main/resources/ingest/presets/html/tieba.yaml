@@ -1,0 +1,29 @@
+# 内置图源预设：百度贴吧帖子图（ADR-009 单文件预设）
+# 仅用于个人留存/查看：redistributable=false，入库即 PRIVATE，不得公开分发。
+# 需要登录态时配置环境变量 TIEBA_COOKIE 并取消 headers 注释。
+type: html
+name: tieba
+display-name: 百度贴吧帖子图（仅个人留存）
+list-url-template: "https://tieba.baidu.com/f?kw={query}&ie=utf-8&pn={offset}"
+pagination:
+  mode: offset
+  start: 0
+  step: 50
+max-pages: 2
+delay-ms: 1200
+item-selector: "li.j_thread_list"
+link-selector: "a.j_th_tit"
+link-attr: "href"
+title-selector: "a.j_th_tit"
+author-selector: "a.frs_author"
+detail-image-selector: "img.BDE_Image"
+detail-image-attrs: ["data-original", "src"]
+max-images: 20
+license: "© 原作者，仅本地留存（未获授权不得公开分发）"
+license-url: "https://tieba.baidu.com/"
+redistributable: false
+attribution-required: true
+# headers:
+#   Cookie: "${TIEBA_COOKIE}"
+#   Referer: "https://tieba.baidu.com/"
+# login-detect-selector: "form#login"

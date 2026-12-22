@@ -1,11 +1,13 @@
 package com.cycads.app.wallora.content.service;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.content.domain.Category;
 import com.cycads.app.wallora.content.domain.Image;
 import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.ImageRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +25,7 @@ import java.util.Objects;
  * 新增提供方实现并在配置 {@code wallora.title-suggestion.provider} 切换即可，
  * 接口与前端无需变化。只返回建议、不落库，确认后由管理端另行保存。
  */
+@Slf4j
 @Service
 public class TitleSuggestionService {
 
@@ -66,10 +69,14 @@ public class TitleSuggestionService {
 
     @Transactional(readOnly = true)
     public Suggestion suggest(Long imageId, Long categoryId, String categorySlug, String exclude) {
+        if (log.isTraceEnabled()) {
+            log.trace("生成标题建议: imageId={} categoryId={} categorySlug={} hasExclude={}",
+                    imageId, categoryId, categorySlug, exclude != null && !exclude.isBlank());
+        }
         Image image = null;
         if (imageId != null) {
             image = imageRepository.findById(imageId)
-                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "图片不存在: " + imageId));
+                    .orElseThrow(() -> ContentException.notFound("图片不存在: " + imageId));
         }
         Long effectiveCategoryId = categoryId != null ? categoryId : (image != null ? image.getCategoryId() : null);
         Category category = effectiveCategoryId == null
@@ -115,11 +122,14 @@ public class TitleSuggestionService {
                 if (resolvedTheme == null || resolvedTheme.isBlank()) {
                     resolvedTheme = resolvedSlug;
                 }
+                log.trace("标题建议命中: imageId={} provider={} theme={} matchedBy={} attempt={}",
+                        imageId, provider.key(), resolvedTheme, candidate.matchedBy(), attempt + 1);
                 return new Suggestion(title, resolvedSlug, resolvedTheme, candidate.matchedBy(), provider.key());
             }
         }
-        throw new BusinessException(ErrorCode.BAD_REQUEST,
-                "未能生成可用标题（候选与库中标题重复或词库不足），请稍后重试或调整命名词库");
+        log.warn("标题生成失败: imageId={} categoryId={} categorySlug={} provider={} 已达重试上限",
+                imageId, categoryId, categorySlug, provider.key());
+        throw ContentException.badRequest("未能生成可用标题（候选与库中标题重复或词库不足），请稍后重试或调整命名词库");
     }
 
     /** 当前生效的提供方与可选项（管理端命名词库页展示用）。 */
@@ -139,10 +149,13 @@ public class TitleSuggestionService {
             return provider;
         }
         if (providers.size() == 1) {
-            return providers.values().iterator().next();
+            TitleSuggestionProvider fallback = providers.values().iterator().next();
+            log.warn("未找到配置的标题提供方，回退到唯一可用提供方: configured={} fallback={}",
+                    configuredProviderKey, fallback.key());
+            return fallback;
         }
-        throw new BusinessException(ErrorCode.INTERNAL,
-                "未找到可用的标题建议提供方: " + configuredProviderKey);
+        log.error("未找到可用的标题建议提供方: configured={} 已注册={}", configuredProviderKey, providers.keySet());
+        throw ContentException.internal("未找到可用的标题建议提供方: " + configuredProviderKey);
     }
 
     private static String blankToNull(String value) {

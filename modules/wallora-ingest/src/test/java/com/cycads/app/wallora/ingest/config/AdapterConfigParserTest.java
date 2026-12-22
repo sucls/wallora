@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.config;
 
+import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.ingest.adapter.api.ApiProfile;
 import com.cycads.app.wallora.ingest.adapter.api.DeclarativeApiAdapter;
 import com.cycads.app.wallora.ingest.adapter.api.http.HttpTransport;
@@ -143,14 +144,14 @@ class AdapterConfigParserTest {
                   "license": "CC0"
                 }
                 """)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("items-paths");
     }
 
     @Test
     void emptyConfigIsRejected() {
         assertThatThrownBy(() -> parser.site(Map.of()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("不可为空");
     }
 }

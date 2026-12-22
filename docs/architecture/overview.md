@@ -186,3 +186,4 @@ erDiagram
 | [ADR-006](./ADR-006-s3-storage-and-admin-suite.md) | S3 兼容对象存储扩展与管理端内容运营套件 |
 | [ADR-007](./ADR-007-title-lexicon-and-provider-spi.md) | 标题命名从硬编码迁移到数据库词库，并预留提供方 SPI |
 | [ADR-008](./ADR-008-rbac-online-storage-and-ingest-task.md) | 管理端 RBAC 权限点、存储在线配置切换与采集任务流程 |
+| [ADR-009](./ADR-009-unified-web-ingest-presets-push-and-metadata.md) | 统一声明式 Web 采集引擎、单文件图源预设、Push 通道与图片元信息落库 |

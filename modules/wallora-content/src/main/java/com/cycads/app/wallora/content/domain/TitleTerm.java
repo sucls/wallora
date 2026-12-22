@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -54,7 +55,7 @@ public class TitleTerm {
     public static TitleTerm create(String themeKey, String kind, String term) {
         String t = themeKey == null ? "" : themeKey.trim().toLowerCase(Locale.ROOT);
         if (t.isEmpty()) {
-            throw new IllegalArgumentException("所属主题不可为空");
+            throw ContentException.illegalArgument("所属主题不可为空");
         }
         TitleTerm entity = new TitleTerm();
         entity.themeKey = t;
@@ -77,7 +78,7 @@ public class TitleTerm {
     public static String validateKind(String kind) {
         String k = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
         if (!KINDS.contains(k)) {
-            throw new IllegalArgumentException("词条类型仅支持 prefix/suffix/standalone: " + kind);
+            throw ContentException.illegalArgument("词条类型仅支持 prefix/suffix/standalone: " + kind);
         }
         return k;
     }
@@ -85,10 +86,10 @@ public class TitleTerm {
     private static String validateTerm(String term) {
         String t = term == null ? "" : term.trim();
         if (t.isEmpty()) {
-            throw new IllegalArgumentException("词条不可为空");
+            throw ContentException.illegalArgument("词条不可为空");
         }
         if (t.length() > 32) {
-            throw new IllegalArgumentException("词条不能超过 32 个字符");
+            throw ContentException.illegalArgument("词条不能超过 32 个字符");
         }
         return t;
     }

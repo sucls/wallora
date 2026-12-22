@@ -33,7 +33,11 @@ public class IngestBatch {
     @Column(name = "source_id", nullable = false)
     private Long sourceId;
 
-    /** schedule|manual|upload|rescan */
+    /** 所属采集任务 ID（任务执行 / 运行采集时写入；定时、推送等无任务批次为空）。 */
+    @Column(name = "task_id")
+    private Long taskId;
+
+    /** schedule|manual|upload|rescan|push */
     @Column(name = "trigger", nullable = false, length = 16)
     private String trigger;
 
@@ -71,8 +75,14 @@ public class IngestBatch {
     private int nFailed;
 
     public static IngestBatch start(Long sourceId, String trigger, Map<String, Object> params) {
+        return start(sourceId, trigger, params, null);
+    }
+
+    /** 启动一次批次；{@code taskId} 非空时表示由采集任务执行产生（记入执行日志便于按任务回溯）。 */
+    public static IngestBatch start(Long sourceId, String trigger, Map<String, Object> params, Long taskId) {
         IngestBatch b = new IngestBatch();
         b.sourceId = sourceId;
+        b.taskId = taskId;
         b.trigger = trigger == null || trigger.isBlank() ? "manual" : trigger;
         b.params = params == null ? Map.of() : Map.copyOf(params);
         b.startedAt = OffsetDateTime.now();

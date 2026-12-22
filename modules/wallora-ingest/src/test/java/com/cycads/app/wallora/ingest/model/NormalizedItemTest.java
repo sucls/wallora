@@ -8,7 +8,7 @@ class NormalizedItemTest {
 
     private static NormalizedItem item(int w, int h, String mediaType) {
         return new NormalizedItem("met", "1", "t", "a", "u", w, h, mediaType,
-                "CC0", "https://example.com/license", RightsFlags.publicDomain(), null, null, null);
+                "CC0", "https://example.com/license", RightsFlags.publicDomain(), null, null, null, null, null);
     }
 
     @Test

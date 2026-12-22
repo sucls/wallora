@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.config;
 
+import com.cycads.app.wallora.ingest.error.IngestException;
 import com.cycads.app.wallora.ingest.adapter.api.ApiProfile;
 import com.cycads.app.wallora.ingest.adapter.directory.DirectoryProfile;
 import com.cycads.app.wallora.ingest.adapter.site.SiteProfile;
@@ -46,12 +47,12 @@ public class AdapterConfigParser {
 
     private <T> T convert(Map<String, Object> config, Class<T> type, String label) {
         if (config == null || config.isEmpty()) {
-            throw new IllegalArgumentException(label + " 配置不可为空");
+            throw IngestException.illegalArgument(label + " 配置不可为空");
         }
         try {
             return mapper.convertValue(config, type);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(label + " 配置不合法: " + describe(e), e);
+            throw IngestException.illegalArgument(label + " 配置不合法: " + describe(e), e);
         }
     }
 

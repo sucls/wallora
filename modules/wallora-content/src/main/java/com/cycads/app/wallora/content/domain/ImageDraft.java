@@ -30,6 +30,11 @@ public record ImageDraft(
         OffsetDateTime fetchedAt,
         Map<String, Object> provenance,
         String originalKey,
-        ImageVisibility visibility
+        ImageVisibility visibility,
+        String originalUrl,
+        String contentType,
+        Long fileSize,
+        String sha256,
+        Map<String, Object> imageMeta
 ) {
 }

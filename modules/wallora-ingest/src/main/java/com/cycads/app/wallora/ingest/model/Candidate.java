@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.model;
 
+import com.cycads.app.wallora.ingest.error.IngestException;
 import java.util.Map;
 
 /**
@@ -19,7 +20,7 @@ public record Candidate(
 ) {
     public Candidate {
         if (externalId == null || externalId.isBlank()) {
-            throw new IllegalArgumentException("externalId 不可为空：它是幂等键的一半");
+            throw IngestException.illegalArgument("externalId 不可为空：它是幂等键的一半");
         }
         hints = hints == null ? Map.of() : Map.copyOf(hints);
     }

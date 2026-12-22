@@ -73,6 +73,7 @@ export const SOURCE_TYPE_LABELS: Record<string, string> = {
   upload: '上传',
   directory: '目录',
   generate: '生成',
+  push: '推送',
 };
 
 

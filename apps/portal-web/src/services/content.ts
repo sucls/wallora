@@ -27,7 +27,7 @@ export async function fetchCategories(): Promise<Category[]> {
   return request<Category[]>('/api/v1/categories');
 }
 
-/** 首页主视觉（管理端配置的 3 张图；未配置时后端自动回退为最新上架 3 张）。 */
+/** 首屏精选（管理端配置的 3 张图；未配置时后端自动回退为最新上架 3 张）。 */
 export async function fetchHomeHero(): Promise<ImageCard[]> {
   return request<ImageCard[]>('/api/v1/home-hero');
 }

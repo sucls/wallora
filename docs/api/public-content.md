@@ -17,7 +17,7 @@ C 端（portal-web）使用。**浏览、详情、文件下载无需登录**；�
 
 只返回 `status='published'` 且 `visibility='public'` 的图片，按 `id` 倒序 keyset 分页。
 `category` 传一级类目 slug 时，会同时匹配其直接子分类下的图片；未知分类返回 `40000`。
-每条记录包含 `imageUrl`（6 小时有效的签名地址，见第 4 节）。
+每条记录包含 `imageUrl`（原图 6 小时有效签名地址，见第 4 节）、`thumbUrl`（缩略图，最长边 960，JPEG；竖图约 640×960）与 `blurDataUrl`（20px 左右的模糊占位 JPEG，内联 `data:image/jpeg;base64,...`）。未生成派生图时 `thumbUrl` / `blurDataUrl` 为 `null`，客户端回退 `imageUrl` 与主色占位。首页精选 `/api/v1/home-hero`、收藏列表 `/api/v1/favorites` 返回同样的卡片字段。
 
 ```json
 {
@@ -34,7 +34,9 @@ C 端（portal-web）使用。**浏览、详情、文件下载无需登录**；�
         "ratio": 1.3333,
         "dominantColor": "#675a61",
         "categoryId": 6,
-        "imageUrl": "/files/images/local-ai/31171b95e1781155/original.jpg?exp=1797339558&sig=..."
+        "imageUrl": "/files/images/local-ai/31171b95e1781155/original.jpg?exp=1797339558&sig=...",
+        "thumbUrl": "/files/images/local-ai/31171b95e1781155/thumb.jpg?exp=1797339558&sig=...",
+        "blurDataUrl": "data:image/jpeg;base64,/9j/4AAQ..."
       }
     ],
     "nextCursor": "71",
@@ -48,16 +50,17 @@ C 端（portal-web）使用。**浏览、详情、文件下载无需登录**；�
 `GET /api/v1/images/{id}`
 
 - 成功返回 `title`、`author`、`authorUrl`、`categoryId/categoryName/categorySlug`、`width/height/ratio`、
-  `dominantColor`、`license`、`licenseUrl`、`source`、`sourcePage`、`attributionRequired`、`imageUrl`、
-  `downloadUrl`（在原图签名地址后追加 `download=1`，服务端返回 `Content-Disposition: attachment`）、`cms_tags`（`[{id, name, type}]`，可为空数组）
+  `dominantColor`、`license`、`licenseUrl`、`source`、`sourcePage`、`attributionRequired`、`imageUrl`（原图）、
+  `downloadUrl`（在原图签名地址后追加 `download=1`，服务端返回 `Content-Disposition: attachment`）、`thumbUrl`（最长边 960；详情加载原图期间作占位，原图失败时回退）、`blurDataUrl`、`cms_tags`（`[{id, name, type}]`，可为空数组）。详情大图与全屏直接使用 `imageUrl` 原图；派生字段未生成时为 `null`，客户端回退 `imageUrl`。
 - 未上架 / 非公开 / 权利不可分发统一返回 `404` + `code=42002`（不暴露资源是否存在）
 
-## 首页主视觉
+## 首屏精选
 
 `GET /api/v1/home-hero`
 
-无需登录。返回首页首屏右侧展示的图片卡片数组（结构同第 1 节 item：`id, title, author, width, height, ratio, dominantColor, categoryId, imageUrl`）。
-优先按管理端「首页主视觉」配置顺序返回，只包含 `published + public` 的图片；未配置、配置图片失效或不足 3 张时，自动用最新上架的公开图片补齐（最多 3 张）。
+无需登录。返回首页首屏精选的图片卡片数组（结构同第 1 节 item：`id, title, author, width, height, ratio, dominantColor, categoryId, imageUrl`）。
+按管理端「首屏精选」配置顺序返回全部生效图片（最多 10 张），只包含 `published + public` 的图片；未配置、配置图片失效或不足 3 张时，自动用最新上架的公开图片补齐到 3 张。
+两种端各自取用：**门户 PC 首屏只取前 3 张**（版式固定 3 个槽位）；**APP 首页横向展示全部**。
 
 ## 3. 分类
 
@@ -90,7 +93,7 @@ C 端（portal-web）使用。**浏览、详情、文件下载无需登录**；�
 ] }
 ```
 
-标签类型为受控枚举：`style | subject | color | place`。公开列表按标签名称筛选（`GET /api/v1/images?tag=动漫`）。
+标签类型取自可维护的标签类型字典（内置 `style | subject | color | place`，管理端可新增自定义类型）。公开列表按标签名称筛选（`GET /api/v1/images?tag=动漫`）。
 
 ## 4. 本地存储签名文件
 

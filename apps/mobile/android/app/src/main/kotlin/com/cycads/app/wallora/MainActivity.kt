@@ -70,6 +70,9 @@ class MainActivity : FlutterActivity() {
                         val path = call.argument<String>("path") ?: ""
                         result.success(deleteStoredFile(path))
                     }
+                    "getCacheDir" -> {
+                        result.success(cacheDir.absolutePath)
+                    }
                     "cacheSize" -> {
                         result.success(dirSize(cacheDir) + dirSize(externalCacheDir))
                     }

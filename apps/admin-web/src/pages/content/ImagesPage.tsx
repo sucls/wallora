@@ -57,17 +57,57 @@ import {
   type AdminImageRow,
   type AdminImageUpdateRequest,
 } from '../../services/images';
-import {
-  listTags,
-  TAG_TYPE_COLORS,
-  TAG_TYPE_LABELS,
-  type AdminTagView,
-  type TagType,
-} from '../../services/tags';
+import { listTags, type AdminTagView } from '../../services/tags';
 import { TITLE_MATCH_LABELS } from '../../services/titleLexicon';
 import { errorMessage } from '../../shared/format';
+import { useTagTypes } from '../../shared/tagTypes';
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE_OPTIONS = [24, 48, 96, 200];
+const DEFAULT_PAGE_SIZE = 48;
+const PAGE_SIZE_STORAGE_KEY = 'wallora.admin.images.pageSize';
+
+function initialPageSize(): number {
+  try {
+    const saved = Number(window.localStorage.getItem(PAGE_SIZE_STORAGE_KEY));
+    return PAGE_SIZE_OPTIONS.includes(saved) ? saved : DEFAULT_PAGE_SIZE;
+  } catch {
+    return DEFAULT_PAGE_SIZE;
+  }
+}
+
+const DISTRIBUTABLE_WARNING = '权利位标记不支持对外分发，请确认版权风险';
+
+function isDistributable(detail: AdminImageDetail | undefined): boolean {
+  const flags = (detail?.rightsFlags ?? {}) as Record<string, unknown>;
+  return flags.canRedistribute === true && flags.canCommercial === true;
+}
+
+function statusLabel(status: string | undefined): string {
+  return STATUS_META[status ?? '']?.label ?? status ?? '未知';
+}
+
+/** 公开 / 上架不再阻断：把权利位与原状态风险转成提示文案。 */
+function collectUpdateWarnings(
+  prev: AdminImageDetail | undefined,
+  body: AdminImageUpdateRequest,
+  next: AdminImageDetail,
+): string[] {
+  if (!prev) return [];
+  const warnings: string[] = [];
+  const restricted = !isDistributable(next);
+  if (body.visibility === 'public' && prev.visibility !== 'public') {
+    if (restricted) warnings.push(`已设为公开：${DISTRIBUTABLE_WARNING}`);
+    if (prev.status === 'private') warnings.push('原为私有归档，设为公开后回到待审，上架后用户端才可见');
+  }
+  if (body.statusAction === 'publish') {
+    if (prev.status !== 'pending_review') {
+      warnings.push(`原状态为「${statusLabel(prev.status)}」，已跳过待审直接上架`);
+    }
+    if (restricted) warnings.push(`已上架：${DISTRIBUTABLE_WARNING}`);
+    if (prev.visibility !== 'public') warnings.push('原为私有，上架时已同步设为公开');
+  }
+  return warnings;
+}
 
 interface Filters {
   q?: string;
@@ -163,6 +203,7 @@ function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: De
   const { message, modal } = App.useApp();
   const queryClient = useQueryClient();
   const categoryOptions = useCategoryOptions(categories);
+  const { labelOf: tagTypeLabel, colorOf: tagTypeColor } = useTagTypes();
   const [titleDraft, setTitleDraft] = useState('');
   const [addTags, setAddTags] = useState<string[]>([]);
   const [reason, setReason] = useState('');
@@ -188,9 +229,25 @@ function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: De
 
   const patchMutation = useMutation({
     mutationFn: (body: AdminImageUpdateRequest) => updateImage(imageId as number, body),
-    onSuccess: (data: AdminImageDetail) => {
+    onSuccess: (data: AdminImageDetail, body: AdminImageUpdateRequest) => {
+      const prev = queryClient.getQueryData<AdminImageDetail>(['admin-image', imageId]);
       queryClient.setQueryData(['admin-image', imageId], data);
-      message.success('已保存');
+      const warnings = collectUpdateWarnings(prev, body, data);
+      if (warnings.length > 0) {
+        modal.warning({
+          title: '已保存，请留意',
+          width: 520,
+          content: (
+            <ul className="batch-warning-list">
+              {warnings.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          ),
+        });
+      } else {
+        message.success('已保存');
+      }
       invalidate();
     },
     onError: (error) => message.error(errorMessage(error, '保存失败')),
@@ -216,7 +273,7 @@ function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: De
     if (!detail) return;
     modal.confirm({
       title: `删除图片「${detail.title}」？`,
-      content: '删除后不可恢复：图片记录与原图文件将被移除，关联的收藏、标签与首页主视觉槽位会一并清理。',
+      content: '删除后不可恢复：图片记录与原图文件将被移除，关联的收藏、标签与首屏精选槽位会一并清理。',
       okText: '确认删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
@@ -228,9 +285,9 @@ function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: De
     () =>
       tags.map((tag) => ({
         value: `${tag.type}:${tag.name}`,
-        label: `${TAG_TYPE_LABELS[tag.type as TagType] ?? tag.type} · ${tag.name}`,
+        label: `${tagTypeLabel(tag.type)} · ${tag.name}`,
       })),
-    [tags],
+    [tags, tagTypeLabel],
   );
 
   const titleIdeaMutation = useMutation({
@@ -402,28 +459,28 @@ function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: De
                   状态 <StatusTag status={detail.status} />
                 </span>
                 <div className="detail-status-actions">
+                  {detail.status !== 'published' ? (
+                    <Button
+                      type="primary"
+                      icon={<CheckCircleOutlined />}
+                      loading={patchBusy('publish')}
+                      disabled={patchIdle && !patchBusy('publish')}
+                      onClick={() => patch({ statusAction: 'publish' }, 'publish')}
+                    >
+                      上架
+                    </Button>
+                  ) : null}
                   {detail.status === 'pending_review' ? (
-                    <>
-                      <Button
-                        type="primary"
-                        icon={<CheckCircleOutlined />}
-                        loading={patchBusy('publish')}
-                        disabled={patchIdle && !patchBusy('publish')}
-                        onClick={() => patch({ statusAction: 'publish' }, 'publish')}
-                      >
-                        上架
-                      </Button>
-                      <Button
-                        danger
-                        icon={<CloseCircleOutlined />}
-                        disabled={!reason.trim() || (patchIdle && !patchBusy('reject'))}
-                        title={!reason.trim() ? '驳回需先填写原因' : undefined}
-                        loading={patchBusy('reject')}
-                        onClick={() => patch({ statusAction: 'reject', reason: reason.trim() }, 'reject')}
-                      >
-                        驳回
-                      </Button>
-                    </>
+                    <Button
+                      danger
+                      icon={<CloseCircleOutlined />}
+                      disabled={!reason.trim() || (patchIdle && !patchBusy('reject'))}
+                      title={!reason.trim() ? '驳回需先填写原因' : undefined}
+                      loading={patchBusy('reject')}
+                      onClick={() => patch({ statusAction: 'reject', reason: reason.trim() }, 'reject')}
+                    >
+                      驳回
+                    </Button>
                   ) : null}
                   {detail.status === 'published' ? (
                     <Button
@@ -444,9 +501,6 @@ function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: De
                     >
                       恢复待审
                     </Button>
-                  ) : null}
-                  {!['pending_review', 'published', 'rejected', 'disabled'].includes(detail.status) ? (
-                    <span className="detail-field-note">当前状态无可执行的状态流转</span>
                   ) : null}
                 </div>
               </div>
@@ -475,14 +529,14 @@ function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: De
                   detail.tags.map((tag) => (
                     <Tag
                       key={tag.id}
-                      color={TAG_TYPE_COLORS[tag.type] ?? 'default'}
+                      color={tagTypeColor(tag.type)}
                       closable
                       onClose={(event) => {
                         event.preventDefault();
                         patch({ removeTagIds: [tag.id] }, `removeTag:${tag.id}`);
                       }}
                     >
-                      {TAG_TYPE_LABELS[tag.type as TagType] ?? tag.type} · {tag.name}
+                      {tagTypeLabel(tag.type)} · {tag.name}
                     </Tag>
                   ))
                 )}
@@ -534,7 +588,7 @@ function ImageDetailDrawer({ imageId, onClose, onDeleted, categories, tags }: De
                       <PlusOutlined />
                       <span className="suggestion-name">{suggestion.name}</span>
                       <span className={`suggestion-type suggestion-type--${suggestion.type}`}>
-                        {TAG_TYPE_LABELS[suggestion.type as TagType] ?? suggestion.type}
+                        {tagTypeLabel(suggestion.type)}
                       </span>
                       <span className="suggestion-reason">{suggestion.reason}</span>
                     </button>
@@ -591,6 +645,7 @@ export default function ImagesPage() {
   const [qInput, setQInput] = useState('');
   const [filters, setFilters] = useState<Filters>({});
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(initialPageSize);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [detailId, setDetailId] = useState<number | null>(null);
   const [batchModal, setBatchModal] = useState<BatchModalKind>(null);
@@ -608,8 +663,8 @@ export default function ImagesPage() {
   const catsQuery = useQuery({ queryKey: ['admin-categories'], queryFn: listCategories });
   const tagsQuery = useQuery({ queryKey: ['admin-tags'], queryFn: () => listTags() });
   const imagesQuery = useQuery({
-    queryKey: ['admin-images', filters, page],
-    queryFn: () => listImages({ ...filters, page, size: PAGE_SIZE }),
+    queryKey: ['admin-images', filters, page, pageSize],
+    queryFn: () => listImages({ ...filters, page, size: pageSize }),
     placeholderData: keepPreviousData,
   });
 
@@ -619,6 +674,7 @@ export default function ImagesPage() {
   const items = imagesQuery.data?.items ?? [];
   const total = imagesQuery.data?.total ?? 0;
   const categoryOptions = useCategoryOptions(categories);
+  const { labelOf: tagTypeLabel, colorOf: tagTypeColor } = useTagTypes();
   const roots = useMemo(() => categories.filter((item) => item.parentId == null), [categories]);
   const childrenByParent = useMemo(() => {
     const map = new Map<number, AdminCategory[]>();
@@ -642,16 +698,31 @@ export default function ImagesPage() {
   const batchMutation = useMutation({
     mutationFn: (payload: AdminImageBatchRequest) => batchImages(payload),
     onSuccess: (outcome) => {
-      if (outcome.failed > 0) {
+      const failures = outcome.failures ?? [];
+      const warnings = outcome.warnings ?? [];
+      if (outcome.failed > 0 || warnings.length > 0) {
         modal.warning({
-          title: `已处理 ${outcome.affected} 张，${outcome.failed} 张未处理`,
+          title: outcome.failed > 0
+            ? `已处理 ${outcome.affected} 张，${outcome.failed} 张未处理`
+            : `已处理 ${outcome.affected} 张，请留意以下提示`,
           width: 560,
           content: (
-            <ul className="batch-failure-list">
-              {outcome.failures.map((text) => (
-                <li key={text}>{text}</li>
-              ))}
-            </ul>
+            <>
+              {failures.length > 0 ? (
+                <ul className="batch-failure-list">
+                  {failures.map((text) => (
+                    <li key={`f-${text}`}>{text}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {warnings.length > 0 ? (
+                <ul className="batch-warning-list">
+                  {warnings.map((text) => (
+                    <li key={`w-${text}`}>{text}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
           ),
         });
       } else {
@@ -767,7 +838,7 @@ export default function ImagesPage() {
     if (selectedIdsArray.length === 0 || batchMutation.isPending) return;
     modal.confirm({
       title: `删除所选 ${selectedIdsArray.length} 张图片？`,
-      content: '删除后不可恢复：图片记录与原图文件将被移除，关联的收藏、标签与首页主视觉槽位会一并清理。',
+      content: '删除后不可恢复：图片记录与原图文件将被移除，关联的收藏、标签与首屏精选槽位会一并清理。',
       okText: '确认删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
@@ -1244,7 +1315,7 @@ export default function ImagesPage() {
                                   ) : (
                                     <>
                                       {item.tags.slice(0, 2).map((tag) => (
-                                        <Tag key={tag.id} color={TAG_TYPE_COLORS[tag.type] ?? 'default'} variant="filled">
+                                        <Tag key={tag.id} color={tagTypeColor(tag.type)} variant="filled">
                                           {tag.name}
                                         </Tag>
                                       ))}
@@ -1268,21 +1339,40 @@ export default function ImagesPage() {
 
           <div className="images-pager">
             <span className="images-pager-info">
-              共 <strong>{total}</strong> 张 · 第 {page} / {Math.max(1, Math.ceil(total / PAGE_SIZE))} 页
+              共 <strong>{total}</strong> 张 · 第 {page} / {Math.max(1, Math.ceil(total / pageSize))} 页
               {existingTagNames.size > 0 ? ` · 当前页出现 ${existingTagNames.size} 种标签` : ''}
             </span>
-            <Pagination
-              size="small"
-              current={page}
-              pageSize={PAGE_SIZE}
-              total={total}
-              showSizeChanger={false}
-              showLessItems
-              onChange={(next) => {
-                setPage(next);
-                setSelectedIds(new Set());
-              }}
-            />
+            <div className="images-pager-controls">
+              <Select
+                size="small"
+                aria-label="每页显示数量"
+                value={pageSize}
+                className="images-pager-size"
+                options={PAGE_SIZE_OPTIONS.map((size) => ({ value: size, label: `每页 ${size} 条` }))}
+                onChange={(next) => {
+                  setPageSize(next);
+                  setPage(1);
+                  setSelectedIds(new Set());
+                  try {
+                    window.localStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(next));
+                  } catch {
+                    // 忽略隐私模式等写入失败
+                  }
+                }}
+              />
+              <Pagination
+                size="small"
+                current={page}
+                pageSize={pageSize}
+                total={total}
+                showSizeChanger={false}
+                showLessItems
+                onChange={(next) => {
+                  setPage(next);
+                  setSelectedIds(new Set());
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -1346,7 +1436,7 @@ export default function ImagesPage() {
           tokenSeparators={[',', '，']}
           options={tags.map((tag) => ({
             value: `${tag.type}:${tag.name}`,
-            label: `${TAG_TYPE_LABELS[tag.type as TagType] ?? tag.type} · ${tag.name}`,
+            label: `${tagTypeLabel(tag.type)} · ${tag.name}`,
           }))}
         />
       </Modal>
@@ -1371,7 +1461,7 @@ export default function ImagesPage() {
           onChange={setRemoveTagDraft}
           options={tags.map((tag) => ({
             value: tag.id,
-            label: `${TAG_TYPE_LABELS[tag.type as TagType] ?? tag.type} · ${tag.name}（${tag.imageCount}）`,
+            label: `${tagTypeLabel(tag.type)} · ${tag.name}（${tag.imageCount}）`,
           }))}
         />
       </Modal>

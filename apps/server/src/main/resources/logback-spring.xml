@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  日志格式：时间 / 级别 / 请求 ID（X-Request-Id，MDC requestId）/ 用户 ID（MDC userId）/ 线程 / 类名 / 消息。
+  级别由 application.yml 的 logging.level.com.cycads.app.wallora 控制（环境变量 WALLORA_LOG_LEVEL，默认 INFO；
+  排查问题时设为 TRACE 或 DEBUG 即可打开请求链路与服务层的 trace 日志）。
+-->
+<configuration>
+    <property name="CONSOLE_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [req=%X{requestId:-}] [uid=%X{userId:-}] [%thread] %logger{36} - %msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${CONSOLE_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

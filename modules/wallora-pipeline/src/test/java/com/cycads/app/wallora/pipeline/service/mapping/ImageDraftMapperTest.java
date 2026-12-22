@@ -3,6 +3,7 @@ package com.cycads.app.wallora.pipeline.service.mapping;
 import com.cycads.app.wallora.content.domain.ImageDraft;
 import com.cycads.app.wallora.ingest.model.NormalizedItem;
 import com.cycads.app.wallora.ingest.model.RightsFlags;
+import com.cycads.app.wallora.ingest.support.ImageMetadataExtractor;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
@@ -111,5 +112,38 @@ class ImageDraftMapperTest {
                 .containsEntry("width", 2000)
                 .containsEntry("categoryHint", "astronomy");
         assertThat(snapshot.get("rightsFlags")).isInstanceOf(Map.class);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void extraMergesIntoProvenanceRemoteAndAssetInfoMapsToMetadataColumns() {
+        NormalizedItem item = NormalizedItem.builder()
+                .source("tieba")
+                .externalId("post-1#0")
+                .title("帖子图")
+                .width(1080)
+                .height(1920)
+                .rightsFlags(RightsFlags.restricted())
+                .provenance("{\"via\":\"site-html\",\"profile\":\"tieba\"}")
+                .originalUrl("https://imgsa.baidu.com/forum/x.jpg")
+                .extra(Map.of("floor", 12, "likes", 33))
+                .build();
+        ImageMetadataExtractor.AssetInfo asset = new ImageMetadataExtractor.AssetInfo(
+                "image/jpeg", 1234L, "a".repeat(64), "jpeg", Map.of("format", "jpeg"));
+
+        ImageDraft draft = mapper.toDraft(item, "k", OffsetDateTime.now(), null, asset);
+
+        assertThat(draft.provenance()).containsEntry("via", "site-html");
+        assertThat(draft.provenance().get("remote")).isInstanceOf(Map.class);
+        assertThat((Map<String, Object>) draft.provenance().get("remote"))
+                .containsEntry("floor", 12).containsEntry("likes", 33);
+        assertThat(draft.originalUrl()).isEqualTo("https://imgsa.baidu.com/forum/x.jpg");
+        assertThat(draft.contentType()).isEqualTo("image/jpeg");
+        assertThat(draft.fileSize()).isEqualTo(1234L);
+        assertThat(draft.sha256()).isEqualTo("a".repeat(64));
+        assertThat(draft.imageMeta()).containsEntry("format", "jpeg");
+        assertThat(mapper.snapshot(item))
+                .containsEntry("originalUrl", "https://imgsa.baidu.com/forum/x.jpg")
+                .containsKey("extra");
     }
 }

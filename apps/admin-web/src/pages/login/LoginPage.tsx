@@ -181,10 +181,10 @@ export default function LoginPage() {
 
           <div className="login-notice">
             <SafetyCertificateOutlined className="login-notice-icon" aria-hidden="true" />
-            <span>
-              首次部署请通过环境变量 <code>WALLORA_ADMIN_EMAIL</code> 与{' '}
-              <code>WALLORA_ADMIN_PASSWORD</code> 引导创建管理员账号。
-            </span>
+            {/*<span>*/}
+            {/*  首次部署请通过环境变量 <code>WALLORA_ADMIN_EMAIL</code> 与{' '}*/}
+            {/*  <code>WALLORA_ADMIN_PASSWORD</code> 引导创建管理员账号。*/}
+            {/*</span>*/}
           </div>
         </div>
       </section>

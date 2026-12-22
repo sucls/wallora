@@ -4,6 +4,7 @@ import com.cycads.app.wallora.content.domain.ImageTag;
 import com.cycads.app.wallora.content.domain.Tag;
 import com.cycads.app.wallora.content.query.ImageTagRepository;
 import com.cycads.app.wallora.content.query.TagRepository;
+import com.cycads.app.wallora.content.query.TagTypeRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -25,13 +26,16 @@ class TagServiceTest {
 
     private TagRepository tagRepository;
     private ImageTagRepository imageTagRepository;
+    private TagTypeRepository tagTypeRepository;
     private TagService service;
 
     @BeforeEach
     void setUp() {
         tagRepository = mock(TagRepository.class);
         imageTagRepository = mock(ImageTagRepository.class);
-        service = new TagService(tagRepository, imageTagRepository);
+        tagTypeRepository = mock(TagTypeRepository.class);
+        when(tagTypeRepository.findAllCodes()).thenReturn(List.of("style", "subject", "color", "place"));
+        service = new TagService(tagRepository, imageTagRepository, tagTypeRepository);
     }
 
     @Test
@@ -69,6 +73,48 @@ class TagServiceTest {
         List<ImageTagInfo> tags = service.tagsOfImage(11L);
 
         assertThat(tags).containsExactly(new ImageTagInfo(7L, "极简", "style"));
+    }
+
+    @Test
+    void createRejectsUnknownTagType() {
+        when(tagTypeRepository.existsById("mood")).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.create("治愈", "mood"))
+                .isInstanceOf(com.cycads.app.wallora.common.error.BusinessException.class)
+                .hasMessageContaining("标签类型不存在");
+    }
+
+    @Test
+    void createAcceptsCustomTagTypeAndNormalizesCode() {
+        when(tagTypeRepository.existsById("mood")).thenReturn(true);
+        when(tagRepository.findByNameAndType("治愈", "mood")).thenReturn(Optional.empty());
+        when(tagRepository.save(any(Tag.class))).thenAnswer(inv -> {
+            Tag saved = inv.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 20L);
+            return saved;
+        });
+
+        TagService.AdminTagView view = service.create("治愈", " MOOD ");
+
+        assertThat(view.type()).isEqualTo("mood");
+        assertThat(view.name()).isEqualTo("治愈");
+    }
+
+    @Test
+    void attachAutoTreatsUnknownPrefixAsDefaultSubjectName() {
+        when(tagTypeRepository.findAllCodes()).thenReturn(List.of("style", "subject", "color", "place", "mood"));
+        when(tagRepository.findByNameAndType("mood:治愈系", "subject")).thenReturn(Optional.empty());
+        when(tagRepository.save(any(Tag.class))).thenAnswer(inv -> {
+            Tag saved = inv.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 30L);
+            return saved;
+        });
+        when(imageTagRepository.existsByImageIdAndTagId(anyLong(), anyLong())).thenReturn(false);
+
+        // 未维护的前缀不当类型解析，整段作为 subject 标签名
+        service.attachAuto(5L, List.of("unknown:治愈系"));
+
+        verify(tagRepository).save(any(Tag.class));
     }
 
     @Test

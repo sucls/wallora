@@ -3,6 +3,7 @@ package com.cycads.app.wallora.content.service;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.content.domain.Category;
 import com.cycads.app.wallora.content.domain.Tag;
+import com.cycads.app.wallora.content.domain.TagType;
 import com.cycads.app.wallora.content.domain.TitleTerm;
 import com.cycads.app.wallora.content.domain.TitleTheme;
 import com.cycads.app.wallora.content.domain.TitleThemeAlias;
@@ -10,6 +11,7 @@ import com.cycads.app.wallora.content.domain.TitleThemeCategory;
 import com.cycads.app.wallora.content.domain.TitleThemeTag;
 import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.TagRepository;
+import com.cycads.app.wallora.content.query.TagTypeRepository;
 import com.cycads.app.wallora.content.query.TitleTermRepository;
 import com.cycads.app.wallora.content.query.TitleThemeAliasRepository;
 import com.cycads.app.wallora.content.query.TitleThemeCategoryRepository;
@@ -44,6 +46,7 @@ class TitleLexiconServiceTest {
     private TitleThemeTagRepository themeTagRepository;
     private CategoryRepository categoryRepository;
     private TagRepository tagRepository;
+    private TagTypeRepository tagTypeRepository;
     private TitleLexiconService service;
 
     @BeforeEach
@@ -55,8 +58,14 @@ class TitleLexiconServiceTest {
         themeTagRepository = mock(TitleThemeTagRepository.class);
         categoryRepository = mock(CategoryRepository.class);
         tagRepository = mock(TagRepository.class);
+        tagTypeRepository = mock(TagTypeRepository.class);
+        when(tagTypeRepository.findAll()).thenReturn(List.of(
+                TagType.create("style", "风格", "geekblue", 3, 0),
+                TagType.create("subject", "主体", "cyan", 3, 1),
+                TagType.create("color", "颜色", "magenta", 1, 2),
+                TagType.create("place", "地点", "gold", 2, 3)));
         service = new TitleLexiconService(themeRepository, termRepository, aliasRepository,
-                themeCategoryRepository, themeTagRepository, categoryRepository, tagRepository);
+                themeCategoryRepository, themeTagRepository, categoryRepository, tagRepository, tagTypeRepository);
     }
 
     private static TitleTheme theme(String key, String name, int percent, boolean enabled, int sort) {
@@ -276,11 +285,37 @@ class TitleLexiconServiceTest {
         assertThat(byStyle.themeKey()).isEqualTo("anime");
         assertThat(byStyle.matchedBy()).isEqualTo(TitleLexicon.MATCH_TAG);
 
-        // 只有颜色标签（权重 1）同样可以命中，但权重低于风格：风格+颜色得分高于单独颜色
-        assertThat(TitleLexiconService.tagWeight("style")).isEqualTo(3);
-        assertThat(TitleLexiconService.tagWeight("subject")).isEqualTo(3);
-        assertThat(TitleLexiconService.tagWeight("place")).isEqualTo(2);
-        assertThat(TitleLexiconService.tagWeight("color")).isEqualTo(1);
+        // 只有颜色标签（权重 1）同样可以命中，但权重低于风格
+        TitleLexicon.Resolution byColor = lexicon.resolve(99L, null, List.of(103L), null, null);
+        assertThat(byColor.matchedBy()).isEqualTo(TitleLexicon.MATCH_TAG);
+    }
+
+    @Test
+    void tagTypeWeightsFromDictionaryDecideScoring() {
+        when(themeRepository.findAllByOrderBySortAscThemeKeyAsc()).thenReturn(List.of(
+                theme("anime", "动漫", 0, true, 0),
+                theme("cute", "可爱", 0, true, 1)));
+        when(termRepository.findAll()).thenReturn(List.of(
+                term(1L, "anime", "prefix", "星海", true),
+                term(2L, "anime", "suffix", "旅人", true),
+                term(3L, "cute", "prefix", "软萌", true),
+                term(4L, "cute", "suffix", "心事", true)));
+        when(aliasRepository.findAll()).thenReturn(List.of());
+        when(themeCategoryRepository.findAll()).thenReturn(List.of());
+        when(tagRepository.findAll()).thenReturn(List.of(
+                tag(101L, "动漫", "style"), tag(102L, "红色", "color")));
+        when(themeTagRepository.findAll()).thenReturn(List.of(
+                TitleThemeTag.create("cute", 101L),
+                TitleThemeTag.create("anime", 102L)));
+
+        // style 权重 3 > color 权重 1：两标签同时命中时「可爱」胜出（若都按 1 分则并列取 anime）
+        TitleLexicon.Resolution both = service.current().resolve(99L, null, List.of(101L, 102L), null, null);
+        assertThat(both.themeKey()).isEqualTo("cute");
+        assertThat(both.matchedBy()).isEqualTo(TitleLexicon.MATCH_TAG);
+
+        // 仅颜色标签时仍命中 anime
+        TitleLexicon.Resolution colorOnly = service.current().resolve(99L, null, List.of(102L), null, null);
+        assertThat(colorOnly.themeKey()).isEqualTo("anime");
     }
 
     @Test

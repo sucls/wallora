@@ -31,7 +31,8 @@ export default function ImageLightbox({ targetId, preview, onClose }: Props) {
     staleTime: 5 * 60_000,
   });
   const detail = detailQuery.data;
-  const imageUrl = detail?.imageUrl ?? preview?.imageUrl;
+  // 大图直接用原图（已取消 1280 预览档），加载期间用列表缩略图占位；下载按钮走 detail.downloadUrl
+  const imageUrl = detail?.imageUrl ?? preview?.thumbUrl ?? preview?.imageUrl;
   const title = detail?.title ?? preview?.title ?? '壁纸详情';
   const favorited = ids.has(targetId);
   const resolution = detail

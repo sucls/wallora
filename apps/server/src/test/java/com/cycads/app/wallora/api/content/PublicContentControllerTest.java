@@ -42,6 +42,7 @@ class PublicContentControllerTest {
     private TagService tagService;
     private FavoriteService favoriteService;
     private StorageService storageService;
+    private ImageAssetUrls imageAssetUrls;
     private MockMvc mvc;
 
     @BeforeEach
@@ -55,9 +56,12 @@ class PublicContentControllerTest {
                 .thenAnswer(inv -> "/files/" + inv.getArgument(0) + "?exp=1&sig=abc");
         when(storageService.downloadUrl(anyString(), anyLong()))
                 .thenAnswer(inv -> "/files/" + inv.getArgument(0) + "?exp=1&sig=abc&download=1");
+        imageAssetUrls = mock(ImageAssetUrls.class);
+        when(imageAssetUrls.forImages(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.Map.of());
+        when(imageAssetUrls.forImage(anyLong())).thenReturn(ImageAssetUrls.Assets.EMPTY);
         mvc = MockMvcBuilders.standaloneSetup(
                         new PublicContentController(imageQueryService, categoryService,
-                                tagService, favoriteService, storageService))
+                                tagService, favoriteService, storageService, imageAssetUrls))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

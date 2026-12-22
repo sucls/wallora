@@ -246,10 +246,46 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /api/admin/push:
+    post:
+      tags: [admin-ingest]
+      summary: Push 推送通道（Chrome 扩展等客户端推送图片 URL 或文件字节）
+      description: >-
+        application/json 为 URL 模式；multipart/form-data 使用 manifest part + 可选 file0/file1…（与 items 下标对应），
+        带文件的条目走 bytes 模式（内容 SHA-256 幂等），其余走 URL 模式（服务端带 Referer 下载）。
+        入队后立即触发一次 chrome-push 采集批次，入库保持 PRIVATE。
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushManifest' }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [manifest]
+              properties:
+                manifest: { $ref: '#/components/schemas/PushManifest' }
+                file0: { type: string, format: binary }
+                file1: { type: string, format: binary }
+      responses:
+        '200':
+          description: 推送入队并触发采集后的摘要
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushResultResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
   /api/admin/ingest/runs:
     post:
       tags: [admin-ingest]
-      summary: 手工触发一次采集（同步执行）
+      summary: 运行一次采集（自动创建任务并同步执行，生成关联任务的执行日志）
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -272,10 +308,128 @@ paths:
           $ref: '#/components/responses/Error'
         '502':
           $ref: '#/components/responses/Error'
+  /api/admin/ingest/tasks:
+    get:
+      tags: [admin-ingest]
+      summary: 采集任务列表（附图源/分类名称与最近一次执行摘要）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 任务列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskListResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [admin-ingest]
+      summary: 新建采集任务
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateIngestTaskRequest' }
+      responses:
+        '201':
+          description: 已创建的任务
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /api/admin/ingest/tasks/{id}:
+    put:
+      tags: [admin-ingest]
+      summary: 修改采集任务（字段缺省表示不变；categorySlug 传空串清空归入分类）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateIngestTaskRequest' }
+      responses:
+        '200':
+          description: 已更新的任务
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [admin-ingest]
+      summary: 删除采集任务（历史执行日志保留）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoidResponse' }
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /api/admin/ingest/tasks/{id}/run:
+    post:
+      tags: [admin-ingest]
+      summary: 执行采集任务（同步执行并生成一条关联该任务的执行日志）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 本次执行摘要
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchSummaryResponse' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
   /api/admin/ingest/batches:
     get:
       tags: [admin-ingest]
-      summary: 最近 50 个采集批次
+      summary: 最近 50 条采集执行日志（批次）
       security: [{ bearerAuth: [] }]
       responses:
         '200':
@@ -402,10 +556,10 @@ paths:
   /api/v1/home-hero:
     get:
       tags: [content]
-      summary: 首页主视觉（无需登录；管理端可配置 3 张，未配置时自动取最新上架 3 张）
+      summary: 首屏精选（无需登录；管理端最多配置 10 张，未配置时自动取最新上架 3 张；PC 首屏取前 3 张，APP 展示全部）
       responses:
         '200':
-          description: 首页主视觉图片列表（最多 3 张）
+          description: 首屏精选图片列表（按配置顺序返回全部生效图片，最多 10 张；不足 3 张时自动补齐到 3 张）
           content:
             application/json:
               schema: { $ref: '#/components/schemas/HomeHeroPublicResponse' }
@@ -542,7 +696,7 @@ paths:
         - { name: untagged, in: query, schema: { type: boolean } }
         - { name: uncategorized, in: query, schema: { type: boolean } }
         - { name: page, in: query, schema: { type: integer, default: 1 } }
-        - { name: size, in: query, schema: { type: integer, default: 24 } }
+        - { name: size, in: query, schema: { type: integer, default: 48, minimum: 1, maximum: 200 }, description: 每页条数，默认 48、上限 200（管理端下拉可选 24/48/96/200） }
       responses:
         '200':
           description: 图片分页
@@ -624,7 +778,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
     delete:
       tags: [admin-images]
-      summary: 删除单张图片（物理删除：关联收藏/标签/首页主视觉槽位级联清理，原图对象文件在事务提交后删除）
+      summary: 删除单张图片（物理删除：关联收藏/标签/首屏精选槽位级联清理，原图对象文件在事务提交后删除）
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -640,7 +794,7 @@ paths:
   /api/admin/images/batch:
     post:
       tags: [admin-images]
-      summary: 批量操作（按 ids 或按图源/筛选条件：公开、私有、改分类、加/删标签、上架、驳回、下架、恢复待审、删除）
+      summary: 批量操作（按 ids 或按图源/筛选条件：公开、私有、改分类、加/删标签、上架、驳回、下架、恢复待审、删除）；公开 / 上架不因权利位或原状态阻断，风险以 warnings 返回
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -654,6 +808,25 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AdminImageBatchResponse' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/images/derivatives/backfill:
+    post:
+      tags: [admin-images]
+      summary: 回填图片派生文件（缩略图 / 预览图 / 模糊占位，幂等；已存在且文件有效的跳过）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: force
+          in: query
+          required: false
+          description: 为 true 时忽略已存在文件按最新规格强制重生成并清理旧 key 文件（升级缩略图尺寸后使用）
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: 回填结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DerivativeBackfillResponse' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
   /api/admin/title-lexicon/themes:
@@ -900,7 +1073,7 @@ paths:
       summary: 标签列表（计数覆盖全部图片）
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: type, in: query, schema: { type: string, enum: [style, subject, color, place] } }
+        - { name: type, in: query, schema: { type: string }, description: 标签类型编码（取自 /api/admin/tag-types） }
         - { name: q, in: query, schema: { type: string } }
       responses:
         '200':
@@ -962,6 +1135,75 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/VoidResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/tag-types:
+    get:
+      tags: [admin-tags]
+      summary: 标签类型列表（按排序升序，含各类型下标签数）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 标签类型列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTagTypeListResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin-tags]
+      summary: 新增标签类型（编码创建后不可改；内置 style/subject/color/place 已存在）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminTagTypeUpsertRequest' }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTagTypeResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/tag-types/{code}:
+    put:
+      tags: [admin-tags]
+      summary: 修改标签类型（名称 / 颜色 / 命名匹配权重 / 排序；编码不可改）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminTagTypeUpsertRequest' }
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTagTypeResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [admin-tags]
+      summary: 删除标签类型（内置 4 类不可删；类型下仍有标签不可删）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoidResponse' }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -1190,11 +1432,11 @@ paths:
   /api/admin/home-hero:
     get:
       tags: [admin-home]
-      summary: 读取首页主视觉配置（未人工配置时 auto=true，items 为最新上架 3 张预览）
+      summary: 读取首屏精选配置（未人工配置时 auto=true，items 为最新上架 3 张预览；maxSlots 为可配置上限，pcSlots 为 PC 首屏展示槽位数）
       security: [{ bearerAuth: [] }]
       responses:
         '200':
-          description: 首页主视觉配置
+          description: 首屏精选配置
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminHomeHeroResponse' }
@@ -1202,7 +1444,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
     put:
       tags: [admin-home]
-      summary: 保存首页主视觉（最多 3 张已上架且公开的图片，按顺序展示；传空数组恢复自动模式）
+      summary: 保存首屏精选（最多 10 张已上架且公开的图片，按顺序展示；传空数组恢复自动模式）
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -1211,7 +1453,7 @@ paths:
             schema: { $ref: '#/components/schemas/AdminHomeHeroSaveRequest' }
       responses:
         '200':
-          description: 保存后的首页主视觉配置
+          description: 保存后的首屏精选配置
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminHomeHeroResponse' }
@@ -1313,13 +1555,14 @@ components:
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
-        adapterType: { type: string, enum: [api, site, upload, directory, generate] }
+        adapterType: { type: string, enum: [api, site, upload, directory, generate, push] }
         adapterBean: { type: string }
         enabled: { type: boolean }
         configured: { type: boolean }
         config:
           type: object
           additionalProperties: true
+        homepageUrl: { type: string, nullable: true }
         lastSyncAt: { type: string, format: date-time, nullable: true }
     SourceListResponse:
       type: object
@@ -1347,6 +1590,7 @@ components:
           type: object
           additionalProperties: true
         enabled: { type: boolean, nullable: true }
+        homepageUrl: { type: string, nullable: true }
     UpdateSourceRequest:
       type: object
       properties:
@@ -1356,6 +1600,7 @@ components:
           additionalProperties: true
           nullable: true
         enabled: { type: boolean, nullable: true }
+        homepageUrl: { type: string, nullable: true }
     RunRequest:
       type: object
       required: [source]
@@ -1367,6 +1612,48 @@ components:
           type: string
           nullable: true
           description: 按分类采集：未传 query 时用该分类的 searchKeyword，入库图片归入该分类
+    PushManifestItem:
+      type: object
+      properties:
+        originalUrl: { type: string, nullable: true }
+        pageUrl: { type: string, nullable: true }
+        pageTitle: { type: string, nullable: true }
+        alt: { type: string, nullable: true }
+        naturalWidth: { type: integer, nullable: true }
+        naturalHeight: { type: integer, nullable: true }
+        referrer: { type: string, nullable: true }
+        capturedAt: { type: string, nullable: true }
+        extensionVersion: { type: string, nullable: true }
+    PushManifest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PushManifestItem' }
+    PushResult:
+      type: object
+      required: [received, queued, duplicates]
+      properties:
+        received: { type: integer }
+        queued: { type: integer }
+        duplicates: { type: integer }
+        batch: { type: object, additionalProperties: true, nullable: true }
+        failures:
+          type: array
+          items:
+            type: object
+            required: [externalId]
+            properties:
+              externalId: { type: string }
+              error: { type: string, nullable: true }
+    PushResultResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/PushResult' }
     BatchSummary:
       type: object
       required: [batchId, source, discovered, stored, skipped, failed]
@@ -1389,8 +1676,13 @@ components:
       required: [id, sourceId, trigger, discovered, fetched, published, skipped, failed]
       properties:
         id: { type: integer, format: int64 }
+        taskId: { type: integer, format: int64, nullable: true }
+        taskName:
+          type: string
+          nullable: true
+          description: 所属采集任务名称；「运行采集」自动建任务的批次也会带任务；定时/推送批次为空
         sourceId: { type: integer, format: int64 }
-        trigger: { type: string, enum: [manual, schedule, upload, rescan] }
+        trigger: { type: string, enum: [manual, schedule, upload, rescan, push] }
         params:
           type: object
           additionalProperties: true
@@ -1410,6 +1702,68 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/BatchView' }
+    TaskView:
+      type: object
+      required: [id, name, sourceId, query, maxItems, enabled, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        sourceId: { type: integer, format: int64 }
+        sourceName: { type: string, nullable: true }
+        query: { type: string }
+        categoryId: { type: integer, format: int64, nullable: true }
+        categorySlug: { type: string, nullable: true }
+        categoryName: { type: string, nullable: true }
+        maxItems: { type: integer }
+        enabled: { type: boolean }
+        lastRunAt: { type: string, format: date-time, nullable: true }
+        lastBatchId: { type: integer, format: int64, nullable: true }
+        lastRun:
+          allOf:
+            - $ref: '#/components/schemas/BatchSummary'
+          nullable: true
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    TaskListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TaskView' }
+    TaskResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/TaskView' }
+    CreateIngestTaskRequest:
+      type: object
+      required: [name, source]
+      properties:
+        name: { type: string, maxLength: 120 }
+        source:
+          type: string
+          description: 图源名称（sources.name / 适配器 sourceKey），必须已注册且启用
+        query: { type: string, maxLength: 255, nullable: true }
+        categorySlug: { type: string, nullable: true }
+        maxItems: { type: integer, minimum: 1, maximum: 100, nullable: true, default: 20 }
+        enabled: { type: boolean, nullable: true, default: true }
+    UpdateIngestTaskRequest:
+      type: object
+      properties:
+        name: { type: string, maxLength: 120, nullable: true }
+        source: { type: string, nullable: true }
+        query: { type: string, maxLength: 255, nullable: true }
+        categorySlug:
+          type: string
+          nullable: true
+          description: null 表示不变；空串表示清空归入分类
+        maxItems: { type: integer, minimum: 1, maximum: 100, nullable: true }
+        enabled: { type: boolean, nullable: true }
     ItemView:
       type: object
       required: [id, batchId, externalId, status, attempts]
@@ -1484,7 +1838,9 @@ components:
         ratio: { type: number, format: double }
         dominantColor: { type: string, nullable: true }
         categoryId: { type: integer, format: int64, nullable: true }
-        imageUrl: { type: string }
+        imageUrl: { type: string, description: 原图地址（兼容旧客户端；新客户端列表使用 thumbUrl） }
+        thumbUrl: { type: string, nullable: true, description: 缩略图（最长边 960，JPEG）签名地址；未生成时为 null，客户端回退 imageUrl }
+        blurDataUrl: { type: string, nullable: true, description: 模糊占位（极小 JPEG 的 data URL，可直接作为图片源）；未生成时为 null }
     ImagePage:
       type: object
       required: [items, hasMore]
@@ -1530,8 +1886,10 @@ components:
         source: { type: string, nullable: true }
         sourcePage: { type: string, nullable: true }
         attributionRequired: { type: boolean }
-        imageUrl: { type: string }
+        imageUrl: { type: string, description: 原图地址（下载 / 放大查看 / 兼容旧客户端） }
         downloadUrl: { type: string }
+        thumbUrl: { type: string, nullable: true, description: 缩略图（最长边 960，JPEG）签名地址；未生成时为 null，客户端回退 imageUrl }
+        blurDataUrl: { type: string, nullable: true, description: 模糊占位（极小 JPEG 的 data URL）；未生成时为 null }
         tags:
           type: array
           items: { $ref: '#/components/schemas/ImageTagView' }
@@ -1747,6 +2105,11 @@ components:
         fetchedAt: { type: string, format: date-time }
         provenance: { type: object, additionalProperties: true, nullable: true }
         originalKey: { type: string }
+        originalUrl: { type: string, nullable: true }
+        contentType: { type: string, nullable: true }
+        fileSize: { type: integer, format: int64, nullable: true }
+        sha256: { type: string, nullable: true }
+        imageMeta: { type: object, additionalProperties: true, nullable: true }
         status: { type: string }
         visibility: { type: string }
         rightsFlags: { type: object, additionalProperties: true }
@@ -1770,6 +2133,21 @@ components:
         code: { type: integer }
         message: { type: string }
         data: { $ref: '#/components/schemas/AdminImageDetail' }
+    DerivativeBackfillResult:
+      type: object
+      required: [images, generated, skipped, failed]
+      properties:
+        images: { type: integer }
+        generated: { type: integer }
+        skipped: { type: integer }
+        failed: { type: integer }
+    DerivativeBackfillResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/DerivativeBackfillResult' }
     AdminImageUpdateRequest:
       type: object
       properties:
@@ -1803,11 +2181,15 @@ components:
         reason: { type: string, nullable: true }
     BatchOutcome:
       type: object
-      required: [affected, failed, failures]
+      required: [affected, failed, failures, warnings]
       properties:
         affected: { type: integer }
         failed: { type: integer }
         failures: { type: array, items: { type: string } }
+        warnings:
+          type: array
+          items: { type: string }
+          description: 已生效但需人工留意的提示（如权利位不支持对外分发仍公开/上架、跳过待审直接上架、私有上架同步公开）
     AdminImageBatchResponse:
       type: object
       required: [code, message]
@@ -1885,7 +2267,7 @@ components:
       required: [name, type]
       properties:
         name: { type: string }
-        type: { type: string, enum: [style, subject, color, place] }
+        type: { type: string, description: 标签类型编码，必须存在于 cms_tag_types（/api/admin/tag-types），最长 16 位 }
     AdminTagResponse:
       type: object
       required: [code, message]
@@ -1893,6 +2275,41 @@ components:
         code: { type: integer }
         message: { type: string }
         data: { $ref: '#/components/schemas/AdminTagView' }
+    AdminTagTypeView:
+      type: object
+      required: [code, label, color, weight, sort, tagCount]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        color: { type: string }
+        weight: { type: integer, description: 命名词库匹配权重（1–20） }
+        sort: { type: integer }
+        tagCount: { type: integer, format: int64 }
+    AdminTagTypeListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminTagTypeView' }
+    AdminTagTypeUpsertRequest:
+      type: object
+      required: [label]
+      properties:
+        code: { type: string, description: 新增时必填（小写字母开头，≤16 位）；修改时忽略 }
+        label: { type: string }
+        color: { type: string, description: 展示颜色（antd Tag 预设色名或自定义值，默认 default） }
+        weight: { type: integer, minimum: 1, maximum: 20, default: 1 }
+        sort: { type: integer, default: 0 }
+    AdminTagTypeResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminTagTypeView' }
     AdminUserView:
       type: object
       required: [id, role, roleName, status, createdAt]
@@ -2255,10 +2672,11 @@ components:
         imageUrl: { type: string }
     AdminHomeHero:
       type: object
-      required: [auto, maxSlots, items]
+      required: [auto, maxSlots, pcSlots, items]
       properties:
         auto: { type: boolean }
-        maxSlots: { type: integer }
+        maxSlots: { type: integer, description: 最多可配置的图片数量（10） }
+        pcSlots: { type: integer, description: 门户 PC 首屏展示的槽位数（取前 3 张） }
         items:
           type: array
           items: { $ref: '#/components/schemas/AdminHomeHeroItem' }

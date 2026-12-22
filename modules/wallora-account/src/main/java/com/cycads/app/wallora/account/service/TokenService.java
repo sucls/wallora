@@ -10,6 +10,7 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -27,6 +28,7 @@ import java.util.Date;
  * <p>仅保留 {@code iss / sub / role / typ / iat / exp}：{@code sub} 以 {@code u:} 表示账号、
  * {@code g:} 表示游客；{@code typ} 区分 access / refresh。无状态令牌不可单条撤销，有效期由配置控制。
  */
+@Slf4j
 @Service
 public class TokenService {
 
@@ -101,7 +103,12 @@ public class TokenService {
         if (subject == null || role == null) {
             throw new InvalidTokenException("令牌缺少 sub 或 role");
         }
-        return claims(subject, role, textClaim(payload, CLAIM_TYPE), expiresAt);
+        TokenClaims result = claims(subject, role, textClaim(payload, CLAIM_TYPE), expiresAt);
+        if (log.isTraceEnabled()) {
+            log.trace("令牌校验通过: userId={} deviceFp={} role={} type={} exp={}",
+                    result.userId(), result.deviceFp(), result.role(), result.type(), result.expiresAt());
+        }
+        return result;
     }
 
     private static SignedJWT parseSignedJwt(String token) {
@@ -169,13 +176,14 @@ public class TokenService {
 
     private String sign(String subject, String role, String type, long ttlSeconds) {
         Instant now = clock.instant();
+        Instant expiresAt = now.plusSeconds(ttlSeconds);
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer(properties.issuer())
                 .subject(subject)
                 .claim(CLAIM_ROLE, role)
                 .claim(CLAIM_TYPE, type)
                 .issueTime(Date.from(now))
-                .expirationTime(Date.from(now.plusSeconds(ttlSeconds)))
+                .expirationTime(Date.from(expiresAt))
                 .build();
         SignedJWT jwt = new SignedJWT(
                 new JWSHeader.Builder(JWSAlgorithm.HS256).type(JOSEObjectType.JWT).build(), claims);
@@ -184,6 +192,7 @@ public class TokenService {
         } catch (JOSEException e) {
             throw new IllegalStateException("令牌签名失败", e);
         }
+        log.trace("签发令牌: subject={} role={} type={} ttl={}s exp={}", subject, role, type, ttlSeconds, expiresAt);
         return jwt.serialize();
     }
 

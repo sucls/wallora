@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.adapter.directory;
 
+import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.ingest.config.AdapterConfigParser;
 import com.cycads.app.wallora.ingest.spi.AdapterType;
 import com.cycads.app.wallora.ingest.model.Candidate;
@@ -177,18 +178,18 @@ class DirectoryAdapterTest {
         Map<String, Object> missingDir = baseConfig();
         missingDir.put("path", tempDir.resolve("not-exists").toString());
         assertThatThrownBy(() -> adapter(missingDir))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("目录不存在");
 
         Map<String, Object> badExt = baseConfig();
         badExt.put("extensions", List.of("webp"));
         assertThatThrownBy(() -> parser.directory(badExt))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("extensions");
 
         Files.writeString(tempDir.resolve("manifest.json"), "{not-an-array}", StandardCharsets.UTF_8);
         assertThatThrownBy(() -> adapter(baseConfig()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("manifest.json");
     }
 
@@ -211,10 +212,10 @@ class DirectoryAdapterTest {
     @Test
     void rejectsConfigWithUnknownKeyOrMissingName() {
         assertThatThrownBy(() -> parser.directory(Map.of("path", "/tmp/library")))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("name");
         assertThatThrownBy(() -> parser.directory(Map.of("name", "dir-x", "path", "/tmp/lib", "unknown", 1)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("unknown");
     }
 }

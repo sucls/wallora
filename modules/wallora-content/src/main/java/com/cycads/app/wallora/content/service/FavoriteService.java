@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.service;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.content.domain.Favorite;
@@ -10,6 +11,7 @@ import com.cycads.app.wallora.content.query.FavoriteCard;
 import com.cycads.app.wallora.content.query.FavoriteRepository;
 import com.cycads.app.wallora.content.query.ImageRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,7 @@ import java.util.List;
  *
  * <p>浏览、查看大图、下载原图均不需要登录；收藏、收藏列表属于账号能力，由接入层从令牌取 userId。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FavoriteService {
@@ -38,11 +41,13 @@ public class FavoriteService {
             return;
         }
         favoriteRepository.save(Favorite.create(userId, imageId));
+        log.trace("新增收藏: userId={} imageId={}", userId, imageId);
     }
 
     @Transactional
     public void remove(Long userId, Long imageId) {
         favoriteRepository.deleteByUserIdAndImageId(userId, imageId);
+        log.trace("取消收藏: userId={} imageId={}", userId, imageId);
     }
 
     @Transactional(readOnly = true)
@@ -62,16 +67,17 @@ public class FavoriteService {
                 ? String.valueOf(pageRows.get(pageRows.size() - 1).getFavoriteId())
                 : null;
         List<ImageSummary> items = pageRows.stream().map(ImageSummary::from).toList();
+        if (log.isTraceEnabled()) {
+            log.trace("收藏分页查询: userId={} size={} hasCursor={} 返回={} hasMore={}",
+                    userId, effectiveSize, cursor != null && !cursor.isBlank(), items.size(), hasMore);
+        }
         return new FavoritePage(items, next, hasMore);
     }
 
     private void requirePublishedPublic(Long imageId) {
-        Image image = imageRepository.findById(imageId)
+        imageRepository.findById(imageId)
                 .filter(i -> i.getStatus() == ImageStatus.PUBLISHED && i.getVisibility() == ImageVisibility.PUBLIC)
-                .orElseThrow(() -> new BusinessException(ErrorCode.CONTENT_NOT_PUBLISHED));
-        if (!image.isDistributable()) {
-            throw new BusinessException(ErrorCode.CONTENT_NOT_PUBLISHED);
-        }
+                .orElseThrow(() -> ContentException.notPublished());
     }
 
     private long parseCursor(String cursor) {
@@ -81,11 +87,11 @@ public class FavoriteService {
         try {
             long value = Long.parseLong(cursor.trim());
             if (value <= 0) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "游标必须为正整数");
+                throw ContentException.badRequest("游标必须为正整数");
             }
             return value;
         } catch (NumberFormatException e) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "游标格式非法");
+            throw ContentException.badRequest("游标格式非法");
         }
     }
 }

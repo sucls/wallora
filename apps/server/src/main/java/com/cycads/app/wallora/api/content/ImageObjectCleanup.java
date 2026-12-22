@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.api.content;
 
+import com.cycads.app.wallora.content.domain.ImageFile;
 import com.cycads.app.wallora.content.service.ImageDeletedEvent;
 import com.cycads.app.wallora.storage.StorageService;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Slf4j
 public class ImageObjectCleanup {
 
+    /** 已取消的预览图变体名，仅用于删除历史遗留文件（V25 已清理存量）。 */
+    private static final String LEGACY_PREVIEW_VARIANT = "preview";
+
     private final StorageService storageService;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -31,6 +35,17 @@ public class ImageObjectCleanup {
         } catch (RuntimeException e) {
             log.warn("删除图片对象文件失败: imageId={}, key={}, error={}",
                     event.imageId(), event.originalKey(), e.getMessage());
+        }
+        // 同步清理同目录的派生文件（thumb / blur），不存在视为成功；legacyPreview 用于清理 V25 之前残留的预览图文件
+        for (String variant : new String[]{
+                ImageFile.VARIANT_THUMB, ImageFile.VARIANT_BLUR, LEGACY_PREVIEW_VARIANT}) {
+            String derivedKey = ImageFile.derivativeKey(event.originalKey(), variant);
+            try {
+                storageService.delete(derivedKey);
+            } catch (RuntimeException e) {
+                log.warn("删除派生图片文件失败: imageId={}, key={}, error={}",
+                        event.imageId(), derivedKey, e.getMessage());
+            }
         }
     }
 }

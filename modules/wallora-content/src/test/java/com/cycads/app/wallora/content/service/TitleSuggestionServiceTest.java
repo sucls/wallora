@@ -64,7 +64,7 @@ class TitleSuggestionServiceTest {
         Image img = Image.create(new ImageDraft(title, "Maker", null, categoryId, "image",
                 1500, 2500, "#1E40AF", "CC0", null, Map.of("canRedistribute", true, "canCommercial", true),
                 "local-ai", "ext-" + id, null, OffsetDateTime.now(), null,
-                "images/local-ai/" + id + "/original.jpg", ImageVisibility.PUBLIC));
+                "images/local-ai/" + id + "/original.jpg", ImageVisibility.PUBLIC, null, null, null, null, null));
         ReflectionTestUtils.setField(img, "id", id);
         return img;
     }

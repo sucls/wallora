@@ -464,6 +464,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Push 推送通道（Chrome 扩展等客户端推送图片 URL 或文件字节）
+         * @description application/json 为 URL 模式；multipart/form-data 使用 manifest part + 可选 file0/file1…（与 items 下标对应）， 带文件的条目走 bytes 模式（内容 SHA-256 幂等），其余走 URL 模式（服务端带 Referer 下载）。 入队后立即触发一次 chrome-push 采集批次，入库保持 PRIVATE。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PushManifest"];
+                    "multipart/form-data": {
+                        manifest: components["schemas"]["PushManifest"];
+                        /** Format: binary */
+                        file0?: string;
+                        /** Format: binary */
+                        file1?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 推送入队并触发采集后的摘要 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PushResultResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/ingest/runs": {
         parameters: {
             query?: never;
@@ -473,7 +527,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 手工触发一次采集（同步执行） */
+        /** 运行一次采集（自动创建任务并同步执行，生成关联任务的执行日志） */
         post: {
             parameters: {
                 query?: never;
@@ -509,6 +563,188 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/ingest/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 采集任务列表（附图源/分类名称与最近一次执行摘要） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 任务列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskListResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** 新建采集任务 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateIngestTaskRequest"];
+                };
+            };
+            responses: {
+                /** @description 已创建的任务 */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ingest/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改采集任务（字段缺省表示不变；categorySlug 传空串清空归入分类） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateIngestTaskRequest"];
+                };
+            };
+            responses: {
+                /** @description 已更新的任务 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        /** 删除采集任务（历史执行日志保留） */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 已删除 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoidResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ingest/tasks/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 执行采集任务（同步执行并生成一条关联该任务的执行日志） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 本次执行摘要 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BatchSummaryResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                502: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/ingest/batches": {
         parameters: {
             query?: never;
@@ -516,7 +752,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 最近 50 个采集批次 */
+        /** 最近 50 条采集执行日志（批次） */
         get: {
             parameters: {
                 query?: never;
@@ -763,7 +999,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 首页主视觉（无需登录；管理端可配置 3 张，未配置时自动取最新上架 3 张） */
+        /** 首屏精选（无需登录；管理端最多配置 10 张，未配置时自动取最新上架 3 张；PC 首屏取前 3 张，APP 展示全部） */
         get: {
             parameters: {
                 query?: never;
@@ -773,7 +1009,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 首页主视觉图片列表（最多 3 张） */
+                /** @description 首屏精选图片列表（按配置顺序返回全部生效图片，最多 10 张；不足 3 张时自动补齐到 3 张） */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1067,6 +1303,7 @@ export interface paths {
                     untagged?: boolean;
                     uncategorized?: boolean;
                     page?: number;
+                    /** @description 每页条数，默认 48、上限 200（管理端下拉可选 24/48/96/200） */
                     size?: number;
                 };
                 header?: never;
@@ -1216,7 +1453,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** 删除单张图片（物理删除：关联收藏/标签/首页主视觉槽位级联清理，原图对象文件在事务提交后删除） */
+        /** 删除单张图片（物理删除：关联收藏/标签/首屏精选槽位级联清理，原图对象文件在事务提交后删除） */
         delete: {
             parameters: {
                 query?: never;
@@ -1286,7 +1523,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 批量操作（按 ids 或按图源/筛选条件：公开、私有、改分类、加/删标签、上架、驳回、下架、恢复待审、删除） */
+        /** 批量操作（按 ids 或按图源/筛选条件：公开、私有、改分类、加/删标签、上架、驳回、下架、恢复待审、删除）；公开 / 上架不因权利位或原状态阻断，风险以 warnings 返回 */
         post: {
             parameters: {
                 query?: never;
@@ -1310,6 +1547,47 @@ export interface paths {
                     };
                 };
                 400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/images/derivatives/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回填图片派生文件（缩略图 / 预览图 / 模糊占位，幂等；已存在且文件有效的跳过） */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description 为 true 时忽略已存在文件按最新规格强制重生成并清理旧 key 文件（升级缩略图尺寸后使用） */
+                    force?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 回填结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DerivativeBackfillResponse"];
+                    };
+                };
                 401: components["responses"]["Error"];
                 403: components["responses"]["Error"];
             };
@@ -1842,7 +2120,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    type?: "style" | "subject" | "color" | "place";
+                    /** @description 标签类型编码（取自 /api/admin/tag-types） */
+                    type?: string;
                     q?: string;
                 };
                 header?: never;
@@ -1960,6 +2239,143 @@ export interface paths {
                         "application/json": components["schemas"]["VoidResponse"];
                     };
                 };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tag-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 标签类型列表（按排序升序，含各类型下标签数） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 标签类型列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTagTypeListResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** 新增标签类型（编码创建后不可改；内置 style/subject/color/place 已存在） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminTagTypeUpsertRequest"];
+                };
+            };
+            responses: {
+                /** @description 已创建 */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTagTypeResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tag-types/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改标签类型（名称 / 颜色 / 命名匹配权重 / 排序；编码不可改） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminTagTypeUpsertRequest"];
+                };
+            };
+            responses: {
+                /** @description 已更新 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTagTypeResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        /** 删除标签类型（内置 4 类不可删；类型下仍有标签不可删） */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 已删除 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoidResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
                 401: components["responses"]["Error"];
                 403: components["responses"]["Error"];
                 404: components["responses"]["Error"];
@@ -2472,7 +2888,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 读取首页主视觉配置（未人工配置时 auto=true，items 为最新上架 3 张预览） */
+        /** 读取首屏精选配置（未人工配置时 auto=true，items 为最新上架 3 张预览；maxSlots 为可配置上限，pcSlots 为 PC 首屏展示槽位数） */
         get: {
             parameters: {
                 query?: never;
@@ -2482,7 +2898,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 首页主视觉配置 */
+                /** @description 首屏精选配置 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2495,7 +2911,7 @@ export interface paths {
                 403: components["responses"]["Error"];
             };
         };
-        /** 保存首页主视觉（最多 3 张已上架且公开的图片，按顺序展示；传空数组恢复自动模式） */
+        /** 保存首屏精选（最多 10 张已上架且公开的图片，按顺序展示；传空数组恢复自动模式） */
         put: {
             parameters: {
                 query?: never;
@@ -2509,7 +2925,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description 保存后的首页主视觉配置 */
+                /** @description 保存后的首屏精选配置 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2598,13 +3014,14 @@ export interface components {
             id: number;
             name: string;
             /** @enum {string} */
-            adapterType: "api" | "site" | "upload" | "directory" | "generate";
+            adapterType: "api" | "site" | "upload" | "directory" | "generate" | "push";
             adapterBean: string;
             enabled: boolean;
             configured: boolean;
             config: {
                 [key: string]: unknown;
             };
+            homepageUrl?: string | null;
             /** Format: date-time */
             lastSyncAt?: string | null;
         };
@@ -2626,6 +3043,7 @@ export interface components {
                 [key: string]: unknown;
             };
             enabled?: boolean | null;
+            homepageUrl?: string | null;
         };
         UpdateSourceRequest: {
             /** @enum {string|null} */
@@ -2634,6 +3052,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             enabled?: boolean | null;
+            homepageUrl?: string | null;
         };
         RunRequest: {
             source: string;
@@ -2642,6 +3061,37 @@ export interface components {
             limit: number | null;
             /** @description 按分类采集：未传 query 时用该分类的 searchKeyword，入库图片归入该分类 */
             categorySlug?: string | null;
+        };
+        PushManifestItem: {
+            originalUrl?: string | null;
+            pageUrl?: string | null;
+            pageTitle?: string | null;
+            alt?: string | null;
+            naturalWidth?: number | null;
+            naturalHeight?: number | null;
+            referrer?: string | null;
+            capturedAt?: string | null;
+            extensionVersion?: string | null;
+        };
+        PushManifest: {
+            items: components["schemas"]["PushManifestItem"][];
+        };
+        PushResult: {
+            received: number;
+            queued: number;
+            duplicates: number;
+            batch?: {
+                [key: string]: unknown;
+            } | null;
+            failures?: {
+                externalId: string;
+                error?: string | null;
+            }[];
+        };
+        PushResultResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["PushResult"];
         };
         BatchSummary: {
             /** Format: int64 */
@@ -2661,9 +3111,13 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** Format: int64 */
+            taskId?: number | null;
+            /** @description 所属采集任务名称；「运行采集」自动建任务的批次也会带任务；定时/推送批次为空 */
+            taskName?: string | null;
+            /** Format: int64 */
             sourceId: number;
             /** @enum {string} */
-            trigger: "manual" | "schedule" | "upload" | "rescan";
+            trigger: "manual" | "schedule" | "upload" | "rescan" | "push";
             params?: {
                 [key: string]: unknown;
             };
@@ -2681,6 +3135,60 @@ export interface components {
             code: number;
             message: string;
             data?: components["schemas"]["BatchView"][];
+        };
+        TaskView: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            sourceId: number;
+            sourceName?: string | null;
+            query: string;
+            /** Format: int64 */
+            categoryId?: number | null;
+            categorySlug?: string | null;
+            categoryName?: string | null;
+            maxItems: number;
+            enabled: boolean;
+            /** Format: date-time */
+            lastRunAt?: string | null;
+            /** Format: int64 */
+            lastBatchId?: number | null;
+            lastRun?: components["schemas"]["BatchSummary"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TaskListResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["TaskView"][];
+        };
+        TaskResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["TaskView"];
+        };
+        CreateIngestTaskRequest: {
+            name: string;
+            /** @description 图源名称（sources.name / 适配器 sourceKey），必须已注册且启用 */
+            source: string;
+            query?: string | null;
+            categorySlug?: string | null;
+            /** @default 20 */
+            maxItems: number | null;
+            /** @default true */
+            enabled: boolean | null;
+        };
+        UpdateIngestTaskRequest: {
+            name?: string | null;
+            source?: string | null;
+            query?: string | null;
+            /** @description null 表示不变；空串表示清空归入分类 */
+            categorySlug?: string | null;
+            maxItems?: number | null;
+            enabled?: boolean | null;
         };
         ItemView: {
             /** Format: int64 */
@@ -2758,7 +3266,12 @@ export interface components {
             dominantColor?: string | null;
             /** Format: int64 */
             categoryId?: number | null;
+            /** @description 原图地址（兼容旧客户端；新客户端列表使用 thumbUrl） */
             imageUrl: string;
+            /** @description 缩略图（最长边 960，JPEG）签名地址；未生成时为 null，客户端回退 imageUrl */
+            thumbUrl?: string | null;
+            /** @description 模糊占位（极小 JPEG 的 data URL，可直接作为图片源）；未生成时为 null */
+            blurDataUrl?: string | null;
         };
         ImagePage: {
             items: components["schemas"]["ImageCardView"][];
@@ -2795,8 +3308,13 @@ export interface components {
             source?: string | null;
             sourcePage?: string | null;
             attributionRequired: boolean;
+            /** @description 原图地址（下载 / 放大查看 / 兼容旧客户端） */
             imageUrl: string;
             downloadUrl: string;
+            /** @description 缩略图（最长边 960，JPEG）签名地址；未生成时为 null，客户端回退 imageUrl */
+            thumbUrl?: string | null;
+            /** @description 模糊占位（极小 JPEG 的 data URL）；未生成时为 null */
+            blurDataUrl?: string | null;
             tags?: components["schemas"]["ImageTagView"][];
         };
         ImageDetailResponse: {
@@ -2977,6 +3495,14 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             originalKey?: string;
+            originalUrl?: string | null;
+            contentType?: string | null;
+            /** Format: int64 */
+            fileSize?: number | null;
+            sha256?: string | null;
+            imageMeta?: {
+                [key: string]: unknown;
+            } | null;
             status: string;
             visibility: string;
             rightsFlags?: {
@@ -2999,6 +3525,17 @@ export interface components {
             code: number;
             message: string;
             data?: components["schemas"]["AdminImageDetail"];
+        };
+        DerivativeBackfillResult: {
+            images: number;
+            generated: number;
+            skipped: number;
+            failed: number;
+        };
+        DerivativeBackfillResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["DerivativeBackfillResult"];
         };
         AdminImageUpdateRequest: {
             title?: string | null;
@@ -3040,6 +3577,8 @@ export interface components {
             affected: number;
             failed: number;
             failures: string[];
+            /** @description 已生效但需人工留意的提示（如权利位不支持对外分发仍公开/上架、跳过待审直接上架、私有上架同步公开） */
+            warnings: string[];
         };
         AdminImageBatchResponse: {
             code: number;
@@ -3106,13 +3645,44 @@ export interface components {
         };
         AdminTagUpsertRequest: {
             name: string;
-            /** @enum {string} */
-            type: "style" | "subject" | "color" | "place";
+            /** @description 标签类型编码，必须存在于 cms_tag_types（/api/admin/tag-types），最长 16 位 */
+            type: string;
         };
         AdminTagResponse: {
             code: number;
             message: string;
             data?: components["schemas"]["AdminTagView"];
+        };
+        AdminTagTypeView: {
+            code: string;
+            label: string;
+            color: string;
+            /** @description 命名词库匹配权重（1–20） */
+            weight: number;
+            sort: number;
+            /** Format: int64 */
+            tagCount: number;
+        };
+        AdminTagTypeListResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["AdminTagTypeView"][];
+        };
+        AdminTagTypeUpsertRequest: {
+            /** @description 新增时必填（小写字母开头，≤16 位）；修改时忽略 */
+            code?: string;
+            label: string;
+            /** @description 展示颜色（antd Tag 预设色名或自定义值，默认 default） */
+            color?: string;
+            /** @default 1 */
+            weight: number;
+            /** @default 0 */
+            sort: number;
+        };
+        AdminTagTypeResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["AdminTagTypeView"];
         };
         AdminUserView: {
             /** Format: int64 */
@@ -3403,7 +3973,10 @@ export interface components {
         };
         AdminHomeHero: {
             auto: boolean;
+            /** @description 最多可配置的图片数量（10） */
             maxSlots: number;
+            /** @description 门户 PC 首屏展示的槽位数（取前 3 张） */
+            pcSlots: number;
             items: components["schemas"]["AdminHomeHeroItem"][];
         };
         AdminHomeHeroResponse: {

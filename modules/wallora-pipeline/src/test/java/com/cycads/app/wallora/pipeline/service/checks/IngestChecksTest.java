@@ -15,11 +15,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class IngestChecksTest {
 
-    private final IngestProperties properties = new IngestProperties(1200, 0.85, 0, 20971520);
+    private final IngestProperties properties = new IngestProperties(1200, 0.85, 0, 20971520, false, 0, 0, 0);
 
     private CheckContext context(int w, int h, RightsFlags rights, byte[] bytes) {
         NormalizedItem item = new NormalizedItem("stub", "id-1", "T", null, null,
-                w, h, "image", "L", null, rights, null, null, null);
+                w, h, "image", "L", null, rights, null, null, null, null, null);
         return new CheckContext(item, new FetchedAsset(bytes, "image/png", null));
     }
 

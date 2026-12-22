@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.pipeline.service;
 
+import com.cycads.app.wallora.pipeline.error.PipelineException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.ingest.config.AdapterConfigParser;
@@ -54,21 +55,39 @@ public class SourceAdminService {
             boolean enabled,
             boolean configured,
             Map<String, Object> config,
+            String homepageUrl,
             OffsetDateTime lastSyncAt
     ) {
+        /** 兼容旧调用（不含官网地址）。 */
+        public SourceView(Long id, String name, String adapterType, String adapterBean,
+                          boolean enabled, boolean configured, Map<String, Object> config,
+                          OffsetDateTime lastSyncAt) {
+            this(id, name, adapterType, adapterBean, enabled, configured, config, null, lastSyncAt);
+        }
+
         static SourceView of(SourceEntity s) {
             Map<String, Object> config = s.getConfig() == null ? Map.of() : s.getConfig();
             return new SourceView(s.getId(), s.getName(), s.getAdapterType(), s.getAdapterBean(),
-                    s.isEnabled(), !config.isEmpty(), config, s.getLastSyncAt());
+                    s.isEnabled(), !config.isEmpty(), config, s.getHomepageUrl(), s.getLastSyncAt());
         }
     }
 
     /** 新增库内声明式图源；config 与 YAML 同构（kebab-case），name 可省略（服务端补齐）。 */
-    public record CreateSource(String name, String adapterType, Map<String, Object> config, Boolean enabled) {
+    public record CreateSource(String name, String adapterType, Map<String, Object> config,
+                               Boolean enabled, String homepageUrl) {
+        /** 兼容旧调用（不含官网地址）。 */
+        public CreateSource(String name, String adapterType, Map<String, Object> config, Boolean enabled) {
+            this(name, adapterType, config, enabled, null);
+        }
     }
 
-    /** 修改图源：字段为 null 表示保持不变；config 一旦提供必须完整且合法。 */
-    public record UpdateSource(String adapterType, Map<String, Object> config, Boolean enabled) {
+    /** 修改图源：字段为 null 表示保持不变；config 一旦提供必须完整且合法；homepageUrl 传空串表示清除。 */
+    public record UpdateSource(String adapterType, Map<String, Object> config, Boolean enabled,
+                               String homepageUrl) {
+        /** 兼容旧调用（不含官网地址）。 */
+        public UpdateSource(String adapterType, Map<String, Object> config, Boolean enabled) {
+            this(adapterType, config, enabled, null);
+        }
     }
 
     private final SourceRepository sourceRepository;
@@ -95,9 +114,11 @@ public class SourceAdminService {
         }
         Map<String, Object> config = withName(command.config(), name);
         validate(type, config);
+        String homepage = normalizeHomepage(command.homepageUrl());
         boolean enabled = command.enabled() == null || command.enabled();
-        SourceEntity saved = sourceRepository.save(
-                SourceEntity.declared(name, type, adapterBean(type), enabled, config));
+        SourceEntity entity = SourceEntity.declared(name, type, adapterBean(type), enabled, config);
+        entity.changeHomepage(homepage);
+        SourceEntity saved = sourceRepository.save(entity);
         registry.reload();
         log.info("新增库内图源: name={} type={} enabled={}", name, type, enabled);
         return SourceView.of(saved);
@@ -105,15 +126,24 @@ public class SourceAdminService {
 
     public SourceView update(Long id, UpdateSource command) {
         SourceEntity source = sourceRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "图源不存在: " + id));
+                .orElseThrow(() -> PipelineException.notFound("图源不存在: " + id));
         boolean definitionChanged = command.config() != null || command.adapterType() != null;
         String type = command.adapterType() == null ? source.getAdapterType() : normalizeType(command.adapterType());
         Map<String, Object> config = command.config() == null
                 ? source.getConfig() : withName(command.config(), source.getName());
         boolean enabled = command.enabled() == null ? source.isEnabled() : command.enabled();
+        boolean enabling = enabled && !source.isEnabled();
+        boolean hasConfig = config != null && !config.isEmpty();
         String bean = definitionChanged ? adapterBean(type) : source.getAdapterBean();
-        if (definitionChanged) {
+        if (enabling && !hasConfig && registry.find(source.getName()).isEmpty()) {
+            // 占位行 / 空配置且无注册适配器（如待接入的 X、QQ 频道）：不允许启用，避免静默无效
+            throw bad("该图源尚未注册适配器（占位或待接入），暂不能启用: " + source.getName());
+        }
+        if (definitionChanged || (enabling && hasConfig)) {
             validate(type, config);
+        }
+        if (command.homepageUrl() != null) {
+            source.changeHomepage(normalizeHomepage(command.homepageUrl()));
         }
         source.reconfigure(type, bean, enabled, config);
         SourceEntity saved = sourceRepository.save(source);
@@ -135,7 +165,7 @@ public class SourceAdminService {
                 DirectoryProfile profile = configParser.directory(config);
                 directoryAdapterFactory.create(profile);
             }
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
     }
@@ -172,7 +202,25 @@ public class SourceAdminService {
         return copy;
     }
 
+    /** 官网地址校验与规整：空串/null 视为无官网；否则必须是 http(s) 地址且不超过列宽 512。 */
+    private static String normalizeHomepage(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (!value.startsWith("http://") && !value.startsWith("https://")) {
+            throw bad("官网地址必须是 http(s) 地址: " + raw);
+        }
+        if (value.length() > 512) {
+            throw bad("官网地址过长（上限 512 字符）");
+        }
+        return value;
+    }
+
     private static BusinessException bad(String message) {
-        return new BusinessException(ErrorCode.BAD_REQUEST, message);
+        return PipelineException.badRequest(message);
     }
 }

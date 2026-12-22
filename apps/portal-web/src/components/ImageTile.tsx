@@ -42,7 +42,7 @@ export default function ImageTile({ image, index, onSelect, showFavorite = true 
         <span className="tile-frame" style={{ aspectRatio: ratio }}>
           <img
             ref={imgRef}
-            src={image.imageUrl}
+            src={image.thumbUrl ?? image.imageUrl}
             alt={image.title}
             loading="lazy"
             decoding="async"

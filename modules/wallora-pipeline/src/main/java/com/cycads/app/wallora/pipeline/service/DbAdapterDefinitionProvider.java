@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.pipeline.service;
 
+import com.cycads.app.wallora.pipeline.error.PipelineException;
 import com.cycads.app.wallora.ingest.config.AdapterConfigParser;
 import com.cycads.app.wallora.ingest.spi.AdapterDefinitionProvider;
 import com.cycads.app.wallora.ingest.spi.AdapterType;
@@ -59,6 +60,12 @@ public class DbAdapterDefinitionProvider implements AdapterDefinitionProvider {
         return true;
     }
 
+    /** 优先级最高：库内配置最后应用，覆盖预设 / YAML / 代码 Bean（ADR-009）。 */
+    @Override
+    public int order() {
+        return 100;
+    }
+
     @Override
     public List<IngestAdapter> adapters() {
         List<IngestAdapter> out = new ArrayList<>();
@@ -93,12 +100,12 @@ public class DbAdapterDefinitionProvider implements AdapterDefinitionProvider {
             requireSameName(source.getName(), profile.name());
             return directoryAdapterFactory.create(profile);
         }
-        throw new IllegalArgumentException("非声明式适配器类型: " + type);
+        throw PipelineException.illegalArgument("非声明式适配器类型: " + type);
     }
 
     private static void requireSameName(String sourceName, String configName) {
         if (!sourceName.equals(configName)) {
-            throw new IllegalArgumentException("config.name(" + configName + ") 与 sources.name(" + sourceName + ") 不一致");
+            throw PipelineException.illegalArgument("config.name(" + configName + ") 与 sources.name(" + sourceName + ") 不一致");
         }
     }
 }

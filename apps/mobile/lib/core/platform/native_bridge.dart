@@ -46,6 +46,11 @@ class NativeBridge {
     await _channel.invokeMethod<void>('deleteFile', {'path': path});
   }
 
+  /// 应用缓存目录绝对路径（磁盘图片缓存放在其子目录，清空缓存时一并清理）。
+  static Future<String?> cacheDir() async {
+    return _channel.invokeMethod<String>('getCacheDir');
+  }
+
   /// 应用临时缓存目录占用字节数。
   static Future<int> cacheSize() async {
     return await _channel.invokeMethod<int>('cacheSize') ?? 0;

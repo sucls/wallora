@@ -1,5 +1,6 @@
 import {
   ApiOutlined,
+  ExportOutlined,
   FolderOpenOutlined,
   GlobalOutlined,
   PlusOutlined,
@@ -35,6 +36,7 @@ const TYPE_COLORS: Record<string, string> = {
   upload: 'purple',
   directory: 'gold',
   generate: 'magenta',
+  push: 'volcano',
 };
 
 type StatusFilter = 'all' | 'enabled' | 'disabled';
@@ -132,6 +134,21 @@ export default function SourcesPage() {
       ),
     },
     {
+      title: '官网',
+      dataIndex: 'homepageUrl',
+      key: 'homepageUrl',
+      width: 110,
+      render: (value: string | null | undefined) =>
+        value ? (
+          <Typography.Link href={value} target="_blank" rel="noopener noreferrer" title={value}>
+            <ExportOutlined style={{ marginInlineEnd: 4 }} />
+            访问官网
+          </Typography.Link>
+        ) : (
+          <span className="cell-empty">—</span>
+        ),
+    },
+    {
       title: '状态',
       dataIndex: 'enabled',
       key: 'enabled',
@@ -183,11 +200,14 @@ export default function SourcesPage() {
       key: 'actions',
       width: 88,
       fixed: 'right',
-      render: (_value, record) => (
-        <Button type="link" size="small" onClick={() => openEdit(record)} style={{ paddingInline: 0 }}>
-          编辑
-        </Button>
-      ),
+      render: (_value, record) =>
+        record.adapterType === 'push' ? (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ) : (
+          <Button type="link" size="small" onClick={() => openEdit(record)} style={{ paddingInline: 0 }}>
+            编辑
+          </Button>
+        ),
     },
   ];
 

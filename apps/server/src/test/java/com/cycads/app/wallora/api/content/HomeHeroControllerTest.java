@@ -27,6 +27,7 @@ class HomeHeroControllerTest {
 
     private HomeHeroService homeHeroService;
     private StorageService storageService;
+    private ImageAssetUrls imageAssetUrls;
     private MockMvc mvc;
 
     @BeforeEach
@@ -35,9 +36,12 @@ class HomeHeroControllerTest {
         storageService = mock(StorageService.class);
         when(storageService.signedUrl(anyString(), anyLong()))
                 .thenAnswer(inv -> "/files/" + inv.getArgument(0) + "?exp=1&sig=abc");
+        imageAssetUrls = mock(ImageAssetUrls.class);
+        when(imageAssetUrls.forImages(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.Map.of());
+        when(imageAssetUrls.forImage(anyLong())).thenReturn(ImageAssetUrls.Assets.EMPTY);
         mvc = MockMvcBuilders.standaloneSetup(
                         new AdminHomeHeroController(homeHeroService, storageService),
-                        new PublicHomeController(homeHeroService, storageService))
+                        new PublicHomeController(homeHeroService, storageService, imageAssetUrls))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -70,7 +74,8 @@ class HomeHeroControllerTest {
         mvc.perform(get("/api/admin/home-hero"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.auto").value(true))
-                .andExpect(jsonPath("$.data.maxSlots").value(3))
+                .andExpect(jsonPath("$.data.maxSlots").value(10))
+                .andExpect(jsonPath("$.data.pcSlots").value(3))
                 .andExpect(jsonPath("$.data.items[0].id").value(11))
                 .andExpect(jsonPath("$.data.items[0].status").value("published"))
                 .andExpect(jsonPath("$.data.items[0].imageUrl")

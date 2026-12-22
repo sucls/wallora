@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 公开内容接口（C 端，无需登录）：上架图片列表 / 详情、分类、收藏。
@@ -42,6 +43,7 @@ public class PublicContentController {
     private final TagService tagService;
     private final FavoriteService favoriteService;
     private final StorageService storageService;
+    private final ImageAssetUrls imageAssetUrls;
 
     public record ImageCardView(
             Long id,
@@ -52,7 +54,12 @@ public class PublicContentController {
             Double ratio,
             String dominantColor,
             Long categoryId,
-            String imageUrl
+            /** 原图地址（兼容旧客户端；新客户端列表使用 thumbUrl）。 */
+            String imageUrl,
+            /** 缩略图（最长边 960）；未生成时为 null，客户端回退 imageUrl。 */
+            String thumbUrl,
+            /** 模糊占位（极小 JPEG 的 data URL）；未生成时为 null。 */
+            String blurDataUrl
     ) {
     }
 
@@ -76,8 +83,13 @@ public class PublicContentController {
             String source,
             String sourcePage,
             boolean attributionRequired,
+            /** 原图地址（下载 / 放大查看 / 兼容旧客户端）。 */
             String imageUrl,
             String downloadUrl,
+            /** 缩略图（最长边 960，详情占位 / 回退）；未生成时为 null。 */
+            String thumbUrl,
+            /** 模糊占位（极小 JPEG 的 data URL）；未生成时为 null。 */
+            String blurDataUrl,
             List<ImageTagView> tags
     ) {
     }
@@ -114,8 +126,12 @@ public class PublicContentController {
                                              @RequestParam(required = false) String cursor,
                                              @RequestParam(defaultValue = "24") int size) {
         ImagePage page = imageQueryService.page(category, q, tag, cursor, size);
+        Map<Long, ImageAssetUrls.Assets> assets = imageAssetUrls.forImages(
+                page.items().stream().map(ImageSummary::id).toList());
         return ApiResponse.ok(new ImagePageView(
-                page.items().stream().map(this::toCardView).toList(),
+                page.items().stream()
+                        .map(card -> toCardView(card, assets.get(card.id())))
+                        .toList(),
                 page.nextCursor(),
                 page.hasMore()));
     }
@@ -125,6 +141,7 @@ public class PublicContentController {
         ImageDetail d = imageQueryService.detail(id);
         String imageUrl = storageService.signedUrl(d.originalKey(), IMAGE_URL_TTL_SECONDS);
         String downloadUrl = storageService.downloadUrl(d.originalKey(), IMAGE_URL_TTL_SECONDS);
+        ImageAssetUrls.Assets assets = imageAssetUrls.forImage(d.id());
         List<ImageTagView> tags = d.tags().stream()
                 .map(this::toImageTagView)
                 .toList();
@@ -133,7 +150,8 @@ public class PublicContentController {
                 d.categoryId(), d.categoryName(), d.categorySlug(),
                 d.width(), d.height(), d.ratio(), d.dominantColor(),
                 d.license(), d.licenseUrl(), d.source(), d.sourcePage(),
-                d.attributionRequired(), imageUrl, downloadUrl, tags));
+                d.attributionRequired(), imageUrl, downloadUrl,
+                assets.thumbUrl(), assets.blurDataUrl(), tags));
     }
 
     @GetMapping("/categories")
@@ -163,8 +181,12 @@ public class PublicContentController {
                                                    @RequestParam(defaultValue = "24") int size) {
         Long userId = AuthContext.requireUserId();
         FavoritePage page = favoriteService.page(userId, cursor, size);
+        Map<Long, ImageAssetUrls.Assets> assets = imageAssetUrls.forImages(
+                page.items().stream().map(ImageSummary::id).toList());
         return ApiResponse.ok(new FavoritePageView(
-                page.items().stream().map(this::toCardView).toList(),
+                page.items().stream()
+                        .map(card -> toCardView(card, assets.get(card.id())))
+                        .toList(),
                 page.nextCursor(),
                 page.hasMore()));
     }
@@ -197,7 +219,7 @@ public class PublicContentController {
                 node.children().stream().map(this::toCategoryView).toList());
     }
 
-    private ImageCardView toCardView(ImageSummary card) {
+    private ImageCardView toCardView(ImageSummary card, ImageAssetUrls.Assets assets) {
         Integer width = card.width();
         Integer height = card.height();
         double ratio = (width == null || height == null || width == 0)
@@ -212,6 +234,8 @@ public class PublicContentController {
                 Math.round(ratio * 10000d) / 10000d,
                 card.dominantColor(),
                 card.categoryId(),
-                storageService.signedUrl(card.originalKey(), IMAGE_URL_TTL_SECONDS));
+                storageService.signedUrl(card.originalKey(), IMAGE_URL_TTL_SECONDS),
+                assets == null ? null : assets.thumbUrl(),
+                assets == null ? null : assets.blurDataUrl());
     }
 }

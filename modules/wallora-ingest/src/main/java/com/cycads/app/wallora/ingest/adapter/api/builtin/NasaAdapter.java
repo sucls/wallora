@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.adapter.api.builtin;
 
+import com.cycads.app.wallora.ingest.error.IngestException;
 import com.cycads.app.wallora.ingest.spi.AdapterType;
 import com.cycads.app.wallora.ingest.model.Candidate;
 import com.cycads.app.wallora.ingest.model.DiscoverRequest;
@@ -75,7 +76,7 @@ public class NasaAdapter implements IngestAdapter {
     @Override
     public List<Candidate> discover(DiscoverRequest request) {
         if (request.query() == null || request.query().isBlank()) {
-            throw new IllegalArgumentException("NASA 检索词不可为空");
+            throw IngestException.illegalArgument("NASA 检索词不可为空");
         }
         int limit = Math.max(1, Math.min(request.maxResults(), 100));
         String url = baseUrl + "/search?q=" + URLEncoder.encode(request.query(), StandardCharsets.UTF_8)
@@ -161,6 +162,7 @@ public class NasaAdapter implements IngestAdapter {
                 .licenseUrl(LICENSE_URL)
                 .rightsFlags(NASA_RIGHTS)
                 .categoryHint("astronomy")
+                .originalUrl(candidate.ref())
                 .provenance(PROVENANCE)
                 .build();
     }

@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.pipeline.service.checks;
 
+import com.cycads.app.wallora.pipeline.error.PipelineException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import org.springframework.stereotype.Component;
@@ -32,7 +33,7 @@ public class IngestCheckRegistry {
     public IngestCheck require(String key) {
         IngestCheck check = byKey.get(key);
         if (check == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "未知校验组件: " + key);
+            throw PipelineException.badRequest("未知校验组件: " + key);
         }
         return check;
     }

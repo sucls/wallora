@@ -14,5 +14,5 @@ class AppConfig {
     defaultValue: 'http://10.0.2.2:17080',
   );
 
-  static const String appVersion = '0.1.3';
+  static const String appVersion = '0.1.8';
 }

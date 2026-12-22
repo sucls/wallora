@@ -34,9 +34,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -60,9 +66,11 @@ class IngestPipelineTest {
     private TagService tagService;
     private CategoryService categoryService;
     private IngestPipeline pipeline;
+    private IngestItemProcessor itemProcessor;
+    private IngestTransactions transactions;
 
-    private final List<Image> savedImages = new ArrayList<>();
-    private final List<IngestItem> savedItems = new ArrayList<>();
+    private final List<Image> savedImages = Collections.synchronizedList(new ArrayList<>());
+    private final List<IngestItem> savedItems = Collections.synchronizedList(new ArrayList<>());
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -106,7 +114,7 @@ class IngestPipelineTest {
         when(storageService.put(anyString(), any(), anyString())).thenAnswer(inv -> inv.getArgument(0));
 
         ImageDraftMapper mapper = Mappers.getMapper(ImageDraftMapper.class);
-        IngestProperties properties = new IngestProperties(1200, 0.85, 0, 20971520);
+        IngestProperties properties = new IngestProperties(1200, 0.85, 0, 20971520, false, 0, 0, 0);
         IngestCheckRegistry checkRegistry = new IngestCheckRegistry(List.of(
                 new com.cycads.app.wallora.pipeline.service.checks.RightsPresentCheck(),
                 new com.cycads.app.wallora.pipeline.service.checks.DimensionsValidCheck(),
@@ -117,9 +125,15 @@ class IngestPipelineTest {
         when(checkConfigRepository.findAll()).thenReturn(List.of());
         IngestCheckConfigService checkConfigService =
                 new IngestCheckConfigService(checkConfigRepository, checkRegistry);
+        ImageDerivativeService derivativeService = mock(ImageDerivativeService.class);
+        transactions = IngestTransactions.direct();
+        ImageDerivativeScheduler derivativeScheduler =
+                new ImageDerivativeScheduler(derivativeService, transactions, Runnable::run);
+        itemProcessor = new IngestItemProcessor(itemRepository, imageRepository,
+                storageService, properties, mapper, tagService, categoryService, checkRegistry,
+                checkConfigService, derivativeScheduler, transactions);
         pipeline = new IngestPipeline(registry, sourceRepository, batchRepository, itemRepository,
-                imageRepository, storageService, properties, mapper, tagService, categoryService,
-                checkRegistry, checkConfigService);
+                imageRepository, itemProcessor, new IngestWorkerPool(Runnable::run), transactions);
     }
 
     @Test
@@ -161,6 +175,12 @@ class IngestPipelineTest {
         assertThat(img.getVisibility()).isEqualTo(ImageVisibility.PUBLIC);
         assertThat(img.getOriginalKey()).isEqualTo("images/stub/id-1/original.png");
         assertThat(img.getRightsFlags()).containsEntry("canRedistribute", true);
+        // ADR-009 元信息富化：原图地址、真实 MIME、字节数、SHA-256 与 image_meta 一并落库
+        assertThat(img.getOriginalUrl()).isEqualTo("https://img/1.png");
+        assertThat(img.getContentType()).isEqualTo("image/png");
+        assertThat(img.getFileSize()).isPositive();
+        assertThat(img.getSha256()).hasSize(64).matches("[0-9a-f]{64}");
+        assertThat(img.getImageMeta()).containsEntry("format", "png");
         verify(storageService).put(eq("images/stub/id-1/original.png"), any(), eq("image/png"));
 
         IngestItem last = savedItems.get(savedItems.size() - 1);
@@ -232,6 +252,44 @@ class IngestPipelineTest {
         assertThat(savedImages).isEmpty();
         assertThat(adapter.acquireCalls).isZero();
         verify(storageService, never()).put(anyString(), any(), anyString());
+    }
+
+    @Test
+    void scheduledRunSkipsBatchWhenDirectoryHasNothingNew() {
+        IngestItem done = IngestItem.start(1L, 1L, "done-1");
+        done.succeed(IngestStage.STORED, null, Map.of());
+        when(itemRepository.findBySourceIdAndExternalId(eq(1L), eq("done-1"))).thenReturn(Optional.of(done));
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("done-1", "https://img/d.png", Map.of("title", "Done"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.runScheduled("stub", "", 20);
+
+        assertThat(summary).isNull();
+        verify(batchRepository, never()).save(any());
+        assertThat(savedItems).isEmpty();
+        assertThat(adapter.acquireCalls).isZero();
+    }
+
+    @Test
+    void scheduledRunCreatesBatchWhenNewCandidateAppears() {
+        IngestItem done = IngestItem.start(1L, 1L, "old-1");
+        done.succeed(IngestStage.STORED, null, Map.of());
+        when(itemRepository.findBySourceIdAndExternalId(eq(1L), eq("old-1"))).thenReturn(Optional.of(done));
+        StubAdapter adapter = new StubAdapter(
+                List.of(
+                        new Candidate("old-1", "https://img/old.png", Map.of("title", "Old")),
+                        new Candidate("new-1", "https://img/new.png", Map.of("title", "New"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.runScheduled("stub", "", 20);
+
+        assertThat(summary).isNotNull();
+        assertThat(summary.stored()).isEqualTo(1);
+        assertThat(summary.skipped()).isEqualTo(1);
+        assertThat(savedImages).hasSize(1);
     }
 
     @Test
@@ -348,6 +406,53 @@ class IngestPipelineTest {
         assertThat(savedImages).extracting(Image::getExternalId).containsExactly("new-1");
     }
 
+    @Test
+    void processesCandidatesInParallelWithWorkerPool() {
+        List<Candidate> candidates = new ArrayList<>();
+        for (int i = 1; i <= 4; i++) {
+            candidates.add(new Candidate("p-" + i, "https://img/p" + i + ".png", Map.of("title", "P" + i)));
+        }
+        StubAdapter adapter = new StubAdapter(candidates, png(1500, 2500), RightsFlags.publicDomain());
+        // 4 个任务必须同时进入 acquire 才能通过栅栏：串行执行会超时失败，证明批次内并行处理
+        adapter.acquireLatch = new CountDownLatch(4);
+        when(registry.require("stub")).thenReturn(adapter);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            IngestPipeline parallel = new IngestPipeline(registry, sourceRepository, batchRepository,
+                    itemRepository, imageRepository, itemProcessor, new IngestWorkerPool(pool), transactions);
+
+            IngestPipeline.BatchSummary summary = parallel.run("stub", "q", 10);
+
+            assertThat(summary.discovered()).isEqualTo(4);
+            assertThat(summary.stored()).isEqualTo(4);
+            assertThat(summary.failed()).isZero();
+            assertThat(savedImages).hasSize(4);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void singleFailedItemDoesNotAbortOtherCandidates() {
+        StubAdapter adapter = new StubAdapter(
+                List.of(new Candidate("ok-1", "https://img/1.png", Map.of("title", "OK1")),
+                        new Candidate("bad-1", "https://img/2.png", Map.of("title", "Bad")),
+                        new Candidate("ok-2", "https://img/3.png", Map.of("title", "OK2"))),
+                png(1500, 2500), RightsFlags.publicDomain());
+        adapter.failExternalIds = Set.of("bad-1");
+        when(registry.require("stub")).thenReturn(adapter);
+
+        IngestPipeline.BatchSummary summary = pipeline.run("stub", "q", 10);
+
+        assertThat(summary.stored()).isEqualTo(2);
+        assertThat(summary.failed()).isEqualTo(1);
+        assertThat(savedImages).extracting(Image::getExternalId).containsExactlyInAnyOrder("ok-1", "ok-2");
+        IngestItem failedItem = savedItems.stream()
+                .filter(it -> "bad-1".equals(it.getExternalId()) && IngestItem.STATUS_FAILED.equals(it.getStatus()))
+                .findFirst().orElseThrow();
+        assertThat(failedItem.getLastError()).contains("模拟失败");
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static byte[] png(int w, int h) {
@@ -364,8 +469,10 @@ class IngestPipelineTest {
         private final List<Candidate> candidates;
         private final byte[] imageBytes;
         private final RightsFlags rights;
-        int acquireCalls;
+        volatile int acquireCalls;
         String failOnAcquire;
+        Set<String> failExternalIds = Set.of();
+        CountDownLatch acquireLatch;
         boolean autoPublish;
         String categoryHint = "art";
 
@@ -398,8 +505,22 @@ class IngestPipelineTest {
         @Override
         public FetchedAsset acquire(Candidate candidate) {
             acquireCalls++;
+            if (acquireLatch != null) {
+                acquireLatch.countDown();
+                try {
+                    if (!acquireLatch.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("并发等待超时");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("等待被中断");
+                }
+            }
             if (failOnAcquire != null) {
                 throw new IllegalStateException(failOnAcquire);
+            }
+            if (failExternalIds.contains(candidate.externalId())) {
+                throw new IllegalStateException("模拟失败");
             }
             return new FetchedAsset(imageBytes, "image/png", "{\"ok\":true}");
         }
@@ -412,7 +533,7 @@ class IngestPipelineTest {
                     candidate.hints().get("author"),
                     candidate.hints().get("sourcePage"),
                     size[0], size[1], "image", "Stub License", "https://license.test",
-                    rights, categoryHint, null, null);
+                    rights, categoryHint, null, null, candidate.ref(), null);
         }
     }
 

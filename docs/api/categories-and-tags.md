@@ -42,7 +42,7 @@
 
 ## 4. 标签
 
-- 表：`tags(id, name, type, parent_id)`、`image_tags(image_id, tag_id, confidence, origin)`；类型受控枚举 `style | subject | color | place`。
+- 表：`cms_tags(id, name, type, parent_id)`、`cms_image_tags(image_id, tag_id, confidence, origin)`、`cms_tag_types(code, label, color, weight, sort)`；标签类型为可维护字典（内置 `style | subject | color | place`，管理端 `/api/admin/tag-types` 增改）。
 - 入库格式（`NormalizedItem.tags` 或本地种子 `cms_tags`）：`"type:name"`，未带前缀默认 `subject`；名称 ≤ 64，重复自动去重，标签按 `(name, type)` 复用。
 - 公开接口：
   - `GET /api/v1/tags`：全部标签 + 已上架公开图片数（`[{id, name, type, imageCount}]`）。

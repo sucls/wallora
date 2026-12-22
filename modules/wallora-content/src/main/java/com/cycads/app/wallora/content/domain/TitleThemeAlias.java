@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -39,14 +40,14 @@ public class TitleThemeAlias {
     public static TitleThemeAlias create(String themeKey, String alias) {
         String t = themeKey == null ? "" : themeKey.trim().toLowerCase(Locale.ROOT);
         if (t.isEmpty()) {
-            throw new IllegalArgumentException("所属主题不可为空");
+            throw ContentException.illegalArgument("所属主题不可为空");
         }
         String a = normalize(alias);
         if (a.isEmpty()) {
-            throw new IllegalArgumentException("别名不可为空");
+            throw ContentException.illegalArgument("别名不可为空");
         }
         if (a.length() > 64) {
-            throw new IllegalArgumentException("别名不能超过 64 个字符");
+            throw ContentException.illegalArgument("别名不能超过 64 个字符");
         }
         TitleThemeAlias entity = new TitleThemeAlias();
         entity.themeKey = t;

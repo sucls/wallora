@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -114,6 +115,27 @@ public class Image {
     @Column(name = "original_key", nullable = false, length = 255)
     private String originalKey;
 
+    /** 最初下载的原图地址（来源侧 URL，非本地存储地址；ADR-009）。 */
+    @Column(name = "original_url", length = 1024)
+    private String originalUrl;
+
+    /** 按文件魔数探测的原图真实 MIME（ADR-009）。 */
+    @Column(name = "content_type", length = 64)
+    private String contentType;
+
+    /** 原图字节数。 */
+    @Column(name = "file_size")
+    private Long fileSize;
+
+    /** 原图内容 SHA-256（小写十六进制，跨来源去重依据）。 */
+    @Column(name = "sha256", length = 64)
+    private String sha256;
+
+    /** 图片固有元信息：format / EXIF / IPTC / XMP / ICC 等全量目录（ADR-009）。 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "image_meta", columnDefinition = "jsonb")
+    private Map<String, Object> imageMeta;
+
     /** 审核/发布状态：待审、已发布、已驳回、已下架或私有（不可绕过的状态机）。 */
     @Convert(converter = ImageStatusConverter.class)
     @Column(nullable = false, length = 16)
@@ -160,23 +182,23 @@ public class Image {
     private static void validate(ImageDraft d) {
         Objects.requireNonNull(d, "draft 不可为空");
         if (d.width() <= 0 || d.height() <= 0) {
-            throw new IllegalArgumentException("宽高必须为正数: " + d.width() + "x" + d.height());
+            throw ContentException.illegalArgument("宽高必须为正数: " + d.width() + "x" + d.height());
         }
         requireText(d.title(), "title");
         requireText(d.source(), "source");
         requireText(d.externalId(), "externalId");
         requireText(d.originalKey(), "originalKey");
         if (d.rightsFlags() == null || d.rightsFlags().isEmpty()) {
-            throw new IllegalArgumentException("rights_flags 不可为空：它是授权判断的唯一依据");
+            throw ContentException.illegalArgument("rights_flags 不可为空：它是授权判断的唯一依据");
         }
         if (d.fetchedAt() == null) {
-            throw new IllegalArgumentException("fetched_at 不可为空：许可快照需带时间");
+            throw ContentException.illegalArgument("fetched_at 不可为空：许可快照需带时间");
         }
     }
 
     /** 按列宽截断入库字段，避免来源元数据超长导致整条入库失败。 */
     private void applyDraft(ImageDraft d) {
-        this.title = clip(d.title().trim(), 200);
+        this.title = clip(sanitizeText(d.title()).trim(), 200);
         this.author = clipOrNull(d.author(), 120);
         this.authorUrl = clipOrNull(d.authorUrl(), 512);
         this.categoryId = d.categoryId();
@@ -192,8 +214,57 @@ public class Image {
         this.externalId = clip(d.externalId(), 128);
         this.sourcePage = clipOrNull(d.sourcePage(), 512);
         this.fetchedAt = d.fetchedAt();
-        this.provenance = d.provenance() == null ? null : Map.copyOf(d.provenance());
+        this.provenance = copyMap(d.provenance());
         this.originalKey = clip(d.originalKey(), 255);
+        this.originalUrl = clipOrNull(d.originalUrl(), 1024);
+        this.contentType = clipOrNull(d.contentType(), 64);
+        this.fileSize = d.fileSize();
+        this.sha256 = clipOrNull(d.sha256(), 64);
+        this.imageMeta = copyMap(d.imageMeta());
+    }
+
+    /** JSON 列清洗：去掉字符串里的 NUL/控制字符（PostgreSQL jsonb 不接受 \u0000），并浅拷贝容忍 null 值。 */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> copyMap(Map<String, Object> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        return (Map<String, Object>) sanitizeJson(new java.util.LinkedHashMap<>(raw));
+    }
+
+    private static Object sanitizeJson(Object value) {
+        if (value instanceof String s) {
+            return sanitizeText(s);
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> out = new java.util.LinkedHashMap<>();
+            map.forEach((k, v) -> out.put(String.valueOf(k), sanitizeJson(v)));
+            return out;
+        }
+        if (value instanceof java.util.List<?> list) {
+            return list.stream().map(Image::sanitizeJson).toList();
+        }
+        return value;
+    }
+
+    private static String sanitizeText(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder sb = null;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            boolean bad = c == '\u0000' || (c < 0x20 && c != '\t' && c != '\n' && c != '\r');
+            if (bad) {
+                if (sb == null) {
+                    sb = new StringBuilder(raw.length());
+                    sb.append(raw, 0, i);
+                }
+            } else if (sb != null) {
+                sb.append(c);
+            }
+        }
+        return sb == null ? raw : sb.toString();
     }
 
     /**
@@ -217,7 +288,7 @@ public class Image {
 
     private static void requireText(String v, String name) {
         if (v == null || v.isBlank()) {
-            throw new IllegalArgumentException(name + " 不可为空");
+            throw ContentException.illegalArgument(name + " 不可为空");
         }
     }
 
@@ -236,7 +307,7 @@ public class Image {
     /** 后台编辑标题：去空白后不可为空，超长截断到列宽（200）。 */
     public void editTitle(String newTitle) {
         if (newTitle == null || newTitle.isBlank()) {
-            throw new IllegalArgumentException("标题不可为空");
+            throw ContentException.illegalArgument("标题不可为空");
         }
         this.title = clip(newTitle.trim(), 200);
     }
@@ -248,19 +319,17 @@ public class Image {
 
     /**
      * 后台调整可见性：私有立即进入 {@code PRIVATE}（不再对外、退出公开列表）；
-     * 转公开要求权利可分发，从私有恢复时回到待审，需重新上架。
+     * 转公开直接生效，从私有恢复时回到待审，需重新上架。
+     * 权利位不再阻断管理端操作（由管理端提示版权风险），入库默认仍受 {@link #applyVisibility} 约束。
      */
     public void changeVisibility(ImageVisibility target) {
         if (target == null) {
-            throw new IllegalArgumentException("visibility 不可为空");
+            throw ContentException.illegalArgument("visibility 不可为空");
         }
         if (target == ImageVisibility.PRIVATE) {
             this.visibility = ImageVisibility.PRIVATE;
             this.status = ImageStatus.PRIVATE;
             return;
-        }
-        if (!isDistributable()) {
-            throw new IllegalStateException("权利位不允许公开分发，不能设为公开");
         }
         if (visibility == ImageVisibility.PUBLIC) {
             return;
@@ -271,13 +340,10 @@ public class Image {
         }
     }
 
-    /** 已驳回 / 已下架内容恢复为待审（需公开可见且权利可分发）。 */
+    /** 已驳回 / 已下架内容恢复为待审。 */
     public void resubmit() {
         if (status != ImageStatus.REJECTED && status != ImageStatus.DISABLED) {
             throw new IllegalStateException("仅已驳回或已下架内容可恢复待审，当前状态: " + status);
-        }
-        if (visibility != ImageVisibility.PUBLIC || !isDistributable()) {
-            throw new IllegalStateException("私有或权利不可分发的内容不能恢复待审");
         }
         this.status = ImageStatus.PENDING_REVIEW;
         this.rejectReason = null;
@@ -285,12 +351,12 @@ public class Image {
         this.reviewedBy = null;
     }
 
-    /** 上架：仅待审态 + 公开可见 + 权利可分发时才允许，防止绕过审核或误发受限素材。 */
+    /**
+     * 管理端手动上架：不因状态或权利位阻断，任意非上架态都可直接上架；
+     * 原为私有归档的内容会一并设为公开（风险由管理端提示用户确认）。
+     */
     public void publish(Long reviewerId) {
-        if (visibility != ImageVisibility.PUBLIC || !isDistributable()) {
-            throw new IllegalStateException("非公开或权利不可分发的内容不得上架");
-        }
-        requirePending("上架");
+        this.visibility = ImageVisibility.PUBLIC;
         this.status = ImageStatus.PUBLISHED;
         this.reviewedAt = OffsetDateTime.now();
         this.reviewedBy = reviewerId;
@@ -305,7 +371,7 @@ public class Image {
     public void reject(Long reviewerId, String reason) {
         requirePending("驳回");
         if (reason == null || reason.isBlank()) {
-            throw new IllegalArgumentException("驳回必须填写原因");
+            throw ContentException.illegalArgument("驳回必须填写原因");
         }
         this.status = ImageStatus.REJECTED;
         this.reviewedAt = OffsetDateTime.now();

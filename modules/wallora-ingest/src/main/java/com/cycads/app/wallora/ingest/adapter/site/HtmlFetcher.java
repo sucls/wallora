@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.adapter.site;
 
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -15,4 +16,14 @@ public interface HtmlFetcher {
 
     /** 取文本；用于 robots.txt 这类「取不到就按空处理」的场景，失败返回空而非抛异常。 */
     Optional<String> getTextIfPresent(String url);
+
+    /** 带附加请求头取文本（ADR-009：Cookie / Referer 等）；默认忽略请求头以兼容旧实现。 */
+    default String getText(String url, Map<String, String> headers) {
+        return getText(url);
+    }
+
+    /** 带附加请求头取二进制；默认忽略请求头以兼容旧实现。 */
+    default byte[] getBytes(String url, Map<String, String> headers) {
+        return getBytes(url);
+    }
 }

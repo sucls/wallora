@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.service;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.content.domain.Category;
@@ -10,6 +11,7 @@ import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.ImageCard;
 import com.cycads.app.wallora.content.query.ImageRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +25,7 @@ import java.util.List;
  *
  * <p>公开查询一律只返回 {@code status='published'} 且 {@code visibility='public'} 的内容。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ImageQueryService {
@@ -66,19 +69,24 @@ public class ImageQueryService {
         if (hasMore && !items.isEmpty()) {
             next = String.valueOf(items.get(items.size() - 1).id());
         }
+        if (log.isTraceEnabled()) {
+            log.trace("公开图片分页查询: categorySlug={} hasKeyword={} tag={} size={} 返回={} hasMore={}",
+                    categorySlug, kw != null, tagName, effectiveSize, items.size(), hasMore);
+        }
         return new ImagePage(items, next, hasMore);
     }
 
     /**
-     * 公开图片详情；非上架 / 非公开 / 权利不可分发一律按「内容未上架」处理，不暴露存在性。
+     * 公开图片详情；非上架 / 非公开一律按「内容未上架」处理，不暴露存在性。
+     * 权利位由管理端上架/公开时人工确认（不再在此过滤，避免列表可见而详情 404）。
      */
     @Transactional(readOnly = true)
     public ImageDetail detail(Long id) {
+        log.trace("公开图片详情查询: imageId={}", id);
         Image image = repository.findById(id)
                 .filter(i -> i.getStatus() == ImageStatus.PUBLISHED
-                        && i.getVisibility() == ImageVisibility.PUBLIC
-                        && i.isDistributable())
-                .orElseThrow(() -> new BusinessException(ErrorCode.CONTENT_NOT_PUBLISHED));
+                        && i.getVisibility() == ImageVisibility.PUBLIC)
+                .orElseThrow(() -> ContentException.notPublished());
         Category category = image.getCategoryId() == null
                 ? null
                 : categoryRepository.findById(image.getCategoryId()).orElse(null);
@@ -114,7 +122,7 @@ public class ImageQueryService {
         return categoryRepository.findBySlug(slug)
                 .filter(c -> "active".equals(c.getStatus()))
                 .map(Category::getId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.BAD_REQUEST, "分类不存在: " + slug));
+                .orElseThrow(() -> ContentException.badRequest("分类不存在: " + slug));
     }
 
     /** 游标即上一页最后一条 id；非法值一律视为参数错误。 */
@@ -125,11 +133,11 @@ public class ImageQueryService {
         try {
             long v = Long.parseLong(cursor.trim());
             if (v <= 0) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "游标必须为正整数");
+                throw ContentException.badRequest("游标必须为正整数");
             }
             return v;
         } catch (NumberFormatException e) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "游标格式非法");
+            throw ContentException.badRequest("游标格式非法");
         }
     }
 }

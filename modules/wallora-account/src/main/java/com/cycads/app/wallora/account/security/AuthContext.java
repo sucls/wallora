@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.account.security;
 
+import com.cycads.app.wallora.account.error.AccountException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 
@@ -31,14 +32,14 @@ public final class AuthContext {
 
     /** 任意已识别身份（游客或登录用户）；未携带有效令牌抛 401。 */
     public static AuthPrincipal require() {
-        return current().orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        return current().orElseThrow(() -> AccountException.unauthorized());
     }
 
     /** 必须是已登录账号（游客 token 不满足）；否则抛 401。 */
     public static Long requireUserId() {
         AuthPrincipal principal = require();
         if (principal.userId() == null) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "需要登录账号");
+            throw AccountException.unauthorized("需要登录账号");
         }
         return principal.userId();
     }

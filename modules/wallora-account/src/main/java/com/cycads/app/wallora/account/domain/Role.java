@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.account.domain;
 
+import com.cycads.app.wallora.account.error.AccountException;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -88,7 +89,7 @@ public class Role {
     public static String normalizeCode(String code) {
         String value = code == null ? "" : code.trim().toLowerCase(Locale.ROOT);
         if (!CODE_PATTERN.matcher(value).matches()) {
-            throw new IllegalArgumentException("角色编码需为 2–32 位小写字母/数字/连字符/下划线，且以字母开头: " + code);
+            throw AccountException.illegalArgument("角色编码需为 2–32 位小写字母/数字/连字符/下划线，且以字母开头: " + code);
         }
         return value;
     }
@@ -96,10 +97,10 @@ public class Role {
     private static String validateName(String name) {
         String value = name == null ? "" : name.trim();
         if (value.isEmpty()) {
-            throw new IllegalArgumentException("角色名称不可为空");
+            throw AccountException.illegalArgument("角色名称不可为空");
         }
         if (value.length() > MAX_NAME) {
-            throw new IllegalArgumentException("角色名称不能超过 " + MAX_NAME + " 个字符");
+            throw AccountException.illegalArgument("角色名称不能超过 " + MAX_NAME + " 个字符");
         }
         return value;
     }
@@ -107,7 +108,7 @@ public class Role {
     private static String validateDescription(String description) {
         String value = description == null ? "" : description.trim();
         if (value.length() > MAX_DESCRIPTION) {
-            throw new IllegalArgumentException("角色说明不能超过 " + MAX_DESCRIPTION + " 个字符");
+            throw AccountException.illegalArgument("角色说明不能超过 " + MAX_DESCRIPTION + " 个字符");
         }
         return value;
     }

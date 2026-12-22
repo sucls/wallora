@@ -12,6 +12,7 @@ interface SourceFormValues {
   adapterType: SourceType;
   config: string;
   enabled: boolean;
+  homepageUrl?: string;
 }
 
 interface Props {
@@ -43,6 +44,7 @@ export default function SourceFormDrawer({ open, source, onClose }: Props) {
         adapterType: source.adapterType as SourceType,
         config: JSON.stringify(source.config, null, 2),
         enabled: source.enabled,
+        homepageUrl: source.homepageUrl ?? '',
       });
     } else {
       form.setFieldsValue({
@@ -50,6 +52,7 @@ export default function SourceFormDrawer({ open, source, onClose }: Props) {
         adapterType: 'api',
         config: CONFIG_TEMPLATES.api,
         enabled: true,
+        homepageUrl: '',
       });
     }
   }, [open, source, form]);
@@ -57,14 +60,26 @@ export default function SourceFormDrawer({ open, source, onClose }: Props) {
   const saveMutation = useMutation({
     mutationFn: async (values: SourceFormValues) => {
       const config = JSON.parse(values.config) as Record<string, unknown>;
+      const homepageUrl = (values.homepageUrl ?? '').trim();
       if (source) {
-        return updateSource(source.id, { adapterType: values.adapterType, config, enabled: values.enabled });
+        const configUnchanged = values.config.trim() === JSON.stringify(source.config, null, 2).trim();
+        if (!source.configured && configUnchanged && values.adapterType === source.adapterType) {
+          // 代码/预设默认定义的运行镜像行：只更新启用状态与官网，不把空 config 落库
+          return updateSource(source.id, { enabled: values.enabled, homepageUrl });
+        }
+        return updateSource(source.id, {
+          adapterType: values.adapterType,
+          config,
+          enabled: values.enabled,
+          homepageUrl,
+        });
       }
       return createSource({
         name: values.name.trim(),
         adapterType: values.adapterType,
         config,
         enabled: values.enabled,
+        homepageUrl,
       });
     },
   });
@@ -129,6 +144,25 @@ export default function SourceFormDrawer({ open, source, onClose }: Props) {
               { value: 'directory', label: '本地目录（服务器路径扫描）' },
             ]}
           />
+        </Form.Item>
+
+        <Form.Item
+          label="官网地址"
+          name="homepageUrl"
+          extra="可选；图源管理列表会显示「访问官网」入口。"
+          rules={[
+            {
+              validator: async (_rule, value: string | undefined) => {
+                const v = (value ?? '').trim();
+                if (!v) return;
+                if (!/^https?:\/\//i.test(v)) {
+                  throw new Error('官网地址需以 http:// 或 https:// 开头');
+                }
+              },
+            },
+          ]}
+        >
+          <Input placeholder="https://example.com/" autoComplete="off" allowClear />
         </Form.Item>
 
         <Form.Item

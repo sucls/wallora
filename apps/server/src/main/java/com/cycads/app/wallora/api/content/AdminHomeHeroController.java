@@ -14,9 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 管理端 · 首页主视觉：配置门户首页首屏右侧展示的 3 张图片。
+ * 管理端 · 首屏精选：配置门户首页首屏展示的精选图片（最多 {@link HomeHeroService#MAX_ITEMS} 张）。
  *
- * <p>配置存于 cms_home_hero_slots（按 sort_order 升序展示）；未配置时公开接口自动取最新上架 3 张。
+ * <p>配置存于 cms_home_hero_slots（按 sort_order 升序）；门户 PC 首屏取前 {@link HomeHeroService#PC_SLOTS} 张，
+ * APP 首页横向展示全部；未配置时公开接口自动取最新上架 3 张。
  */
 @RestController
 @RequestMapping("/api/admin/home-hero")
@@ -43,6 +44,7 @@ public class AdminHomeHeroController {
     public record HomeHeroView(
             boolean auto,
             int maxSlots,
+            int pcSlots,
             List<HomeHeroItemView> items
     ) {
     }
@@ -75,6 +77,6 @@ public class AdminHomeHeroController {
                         item.visibility(),
                         storageService.signedUrl(item.originalKey(), URL_TTL_SECONDS)))
                 .toList();
-        return new HomeHeroView(config.auto(), HomeHeroService.MAX_SLOTS, items);
+        return new HomeHeroView(config.auto(), HomeHeroService.MAX_ITEMS, HomeHeroService.PC_SLOTS, items);
     }
 }

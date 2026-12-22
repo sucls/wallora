@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -40,10 +41,10 @@ public class TitleThemeCategory {
     public static TitleThemeCategory create(String themeKey, Long categoryId) {
         String t = themeKey == null ? "" : themeKey.trim().toLowerCase(Locale.ROOT);
         if (t.isEmpty()) {
-            throw new IllegalArgumentException("所属主题不可为空");
+            throw ContentException.illegalArgument("所属主题不可为空");
         }
         if (categoryId == null) {
-            throw new IllegalArgumentException("分类不可为空");
+            throw ContentException.illegalArgument("分类不可为空");
         }
         TitleThemeCategory entity = new TitleThemeCategory();
         entity.themeKey = t;

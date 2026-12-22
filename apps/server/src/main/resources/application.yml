@@ -10,32 +10,42 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate          # 结构由 Flyway 管理，禁止 Hibernate 建表
+      ddl-auto: validate # 结构由 Flyway 管理，禁止 Hibernate 建表
     properties:
       hibernate:
-        jdbc.batch_size: 200      # 批量入库，配 flush/clear 使用（方案 7.6）
+        jdbc.batch_size: 200 # 批量入库，配 flush/clear 使用（方案 7.6）
         order_inserts: true
         order_updates: true
 
   flyway:
     enabled: true
     baseline-on-migrate: true
+    # 迁移脚本中的 ${ENV_NAME} 是图源配置原文（由 EnvResolver 在运行时解析），不是 Flyway 占位符
+    placeholder-replacement: false
 
   autoconfigure:
     # 关闭 Spring Security 默认内存用户（我们只有无状态 JWT，登录由 /api/v1/auth/login 处理）
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+
+  servlet:
+    multipart:
+      # Push 通道（ADR-009）：Chrome 扩展上传图片字节，单文件 25MB / 单次请求 256MB
+      max-file-size: 1024MB
+      max-request-size: 2048MB
 
   jackson:
     default-property-inclusion: non_null
 
 server:
   port: ${WALLORA_PORT:17080}
-  shutdown: graceful              # 优雅停机：先停止接收新请求再处理完在途请求
+  shutdown: graceful # 优雅停机：先停止接收新请求再处理完在途请求
   error:
-    include-stacktrace: never     # 兜底：绝不把堆栈返回给客户端
+    include-stacktrace: never # 兜底：绝不把堆栈返回给客户端
   reactive:
     session:
       timeout: 300m
+  tomcat:
+    max-part-count: 200
 
 management:
   endpoints:
@@ -45,7 +55,7 @@ management:
   endpoint:
     health:
       probes:
-        enabled: true             # /actuator/health/liveness 与 /readiness
+        enabled: true # /actuator/health/liveness 与 /readiness
       show-details: never
 
 wallora:
@@ -54,8 +64,8 @@ wallora:
     # 后续接入第三方命名 API 或按图 AI 取名时，新增 TitleSuggestionProvider 实现并在此切换（默认仍回落到 lexicon）
     provider: ${WALLORA_TITLE_PROVIDER:lexicon}
   storage:
-    provider: ${WALLORA_STORAGE_PROVIDER:local}   # local | oss
-    local-root: ${WALLORA_STORAGE_ROOT:./data}   # 相对 apps/server 运行目录，指回项目根 data/；key 自带 images/ raw/ 前缀
+    provider: ${WALLORA_STORAGE_PROVIDER:local} # local | oss
+    local-root: ${WALLORA_STORAGE_ROOT:./data} # 相对 apps/server 运行目录，指回项目根 data/；key 自带 images/ raw/ 前缀
     sign-secret: ${WALLORA_SIGN_SECRET:dev-only-change-me}
     default-ttl-seconds: 900
     # S3 兼容对象存储（Cloudflare R2 / MinIO / 阿里云 OSS S3 兼容端点等）；provider=s3 时生效，
@@ -67,12 +77,17 @@ wallora:
       access-key: ${WALLORA_S3_ACCESS_KEY:}
       secret-key: ${WALLORA_S3_SECRET_KEY:}
       path-style: ${WALLORA_S3_PATH_STYLE:true}
+  image:
+    # 派生图（thumb/blur）解码：WebP 由 TwelveMonkeys ImageIO 插件内置支持；
+    # AVIF 等 JDK ImageIO 无法解码的格式回退调用 ffmpeg 转 PNG（未安装时仅这些格式派生图生成失败）
+    ffmpeg-path: ${WALLORA_IMAGE_FFMPEG:ffmpeg}
+    ffmpeg-timeout-seconds: ${WALLORA_IMAGE_FFMPEG_TIMEOUT:30}
   auth:
     # JWT 签名密钥（HS256）；生产 profile 下必须由 WALLORA_AUTH_SECRET 注入 ≥32 位随机串，否则拒绝启动
     secret: ${WALLORA_AUTH_SECRET:dev-only-change-me}
-    access-ttl-seconds: 7200          # access token 有效期 2h
-    refresh-ttl-seconds: 2592000      # refresh token 有效期 30d
-    guest-ttl-seconds: 604800         # 游客匿名 token 有效期 7d
+    access-ttl-seconds: 86400 # access token 有效期 24h
+    refresh-ttl-seconds: 2592000 # refresh token 有效期 30d
+    guest-ttl-seconds: 604800 # 游客匿名 token 有效期 7d
     issuer: wallora
     # 引导管理员：仅当该邮箱尚未注册时在启动时创建 admin 账号；留空则不创建（不设默认口令）
     bootstrap-admin-email: ${WALLORA_ADMIN_EMAIL:}
@@ -81,6 +96,14 @@ wallora:
     # 入库门槛（方案 3.3 第 9–10 条）：改这里即可，不必改代码
     min-long-side: 1200
     min-aspect-ratio: 0.85
+    # 元信息富化（ADR-009）：是否把 EXIF/XMP 中的 GPS 坐标写入 cms_images.image_meta；默认关闭
+    extract-gps: ${WALLORA_INGEST_EXTRACT_GPS:false}
+    # 单批次并行处理线程数（入库 / 派生图 / 下载等）：默认 4，建议不超过数据库连接池大小（Hikari 默认 10）
+    worker-threads: ${WALLORA_INGEST_WORKERS:4}
+    # 派生图（thumb/blur）后台生成线程数：默认 2；入库接口不再等待派生图生成
+    derivative-threads: ${WALLORA_INGEST_DERIVATIVE_THREADS:2}
+    # 单次推送最大条目数（同时限制单批次最多处理的待处理条目数）：默认 200
+    max-pushing-count: ${WALLORA_INGEST_MAX_PUSHING_COUNT:200}
     # 文件大小校验（ingest 校验组件 file-size 的默认值）：
     # min-file-bytes: 0          # 0 = 不限制最小
     # max-file-bytes: 20971520   # 20MB，防止超大原图撑爆存储
@@ -89,7 +112,14 @@ wallora:
     # 库内配置经管理接口写入后热刷新，不重启生效；密钥只写 ${ENV_NAME}，解析不到即拒绝保存。
     # 管理接口：GET /api/admin/sources、POST /api/admin/sources、PUT /api/admin/sources/{id}
     #
-    # 站点型（HTML 提取）：列表页模板 + CSS 选择器；默认 redistributable=false（入库即 PRIVATE）
+    # 单文件图源预设（ADR-009）：内置 classpath:ingest/presets/** 始终扫描；preset-dirs 追加外部目录，
+    # 每个文件一个图源（type: api | html | directory + 与 sources.config 同构的 kebab-case 字段）。
+    # 优先级：库内配置 > 外部预设 > YAML > 内置预设 > 代码 Bean。
+    preset-dirs: []
+    #
+    # 站点型（HTML 提取）：列表页模板 + CSS / xpath: 选择器；默认 redistributable=false（入库即 PRIVATE）
+    # ADR-009 扩展字段：headers、pagination(page|offset|next-link)、image-attrs、detail-image-attrs、
+    # max-images、login-detect-selector、extra-fields；详见 docs/api/admin-ingest.md
     sites: []
     #  - name: example-site
     #    list-url-template: "https://example.com/search?q={query}&page={page}"
@@ -107,7 +137,9 @@ wallora:
     #    delay-ms: 800
     #
     # 声明式 API 型（JSON 接口）：method / url / params / headers / body / 字段路径，模板变量
-    # {query} {page} {pageSize} {maxResults}；路径写法支持 a.b[0].c；示例（与 ClevelandAdapter 等价）：
+    # {query} {page} {pageSize} {maxResults} {offset} {cursor}；路径写法支持 a.b[0].c；
+    # ADR-009 扩展：pagination.mode(page|offset|cursor)+cursor-param/cursor-path、fields.images-path/extra、
+    # body 解析 ${ENV}；示例（与 ClevelandAdapter 等价）：
     apis: []
     #  - name: cleveland-decl
     #    base-url: "https://openaccess-api.clevelandart.org/api"
@@ -127,12 +159,13 @@ wallora:
     #    redistributable: true
     #    attribution-required: false
     #    category-hint: "art"
-    # 定时增量采集：每个 tick 为「声明了 sync 块且未 disabled」的声明式图源各跑一批；触发方式记为 schedule
-    # 没有图源配置 sync 时每轮空转；多实例部署需改分布式调度
+    # 定时增量采集：每个 tick 为「声明了 sync 块且未 disabled」的声明式图源做一次增量扫描（触发方式 schedule）
+    # 本地目录源新增图片会被自动识别入库；没有新增时不创建批次（不产生空日志）。
+    # 默认每 300 秒（5 分钟）扫描一次，启动后 60 秒首轮；均可用环境变量覆盖；多实例部署需改分布式调度
     schedule:
       enabled: ${WALLORA_INGEST_SCHEDULE_ENABLED:true}
-      interval-seconds: 1800
-      initial-delay-seconds: 60
+      interval-seconds: ${WALLORA_INGEST_SCHEDULE_INTERVAL_SECONDS:300}
+      initial-delay-seconds: ${WALLORA_INGEST_SCHEDULE_INITIAL_DELAY_SECONDS:60}
   quota:
     guest-daily: 3
     user-daily: 10
@@ -151,4 +184,5 @@ wallora:
 
 logging:
   level:
-    com.cycads.app.wallora: INFO
+    # 业务包默认 INFO；排查问题时设置 WALLORA_LOG_LEVEL=TRACE（或 DEBUG）即可打开请求链路与服务层 trace 日志
+    com.cycads.app.wallora: ${WALLORA_LOG_LEVEL:INFO}

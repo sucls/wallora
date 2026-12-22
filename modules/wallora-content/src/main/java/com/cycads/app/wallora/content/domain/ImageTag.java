@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -47,7 +48,7 @@ public class ImageTag {
 
     public static ImageTag create(Long imageId, Long tagId, String origin) {
         if (imageId == null || tagId == null) {
-            throw new IllegalArgumentException("imageId 与 tagId 不可为空");
+            throw ContentException.illegalArgument("imageId 与 tagId 不可为空");
         }
         ImageTag it = new ImageTag();
         it.imageId = imageId;

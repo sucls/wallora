@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config/app_config.dart';
 import '../core/network/api_client.dart';
+import '../core/network/image_disk_cache.dart';
 import '../core/network/wallora_api.dart';
 import '../core/session.dart';
 import '../core/settings/app_settings.dart';
@@ -33,6 +36,8 @@ class _WalloraAppState extends State<WalloraApp> with WidgetsBindingObserver {
     _settings = AppSettings();
     _session.bootstrap();
     _settings.load();
+    // 启动时异步裁剪超限的磁盘图片缓存，不阻塞首帧
+    unawaited(ImageDiskCache.instance.pruneIfNeeded());
   }
 
   @override
@@ -116,7 +121,7 @@ class _SplashScreen extends StatelessWidget {
               style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 4, color: p.textPrimary),
             ),
             const SizedBox(height: 8),
-            Text('CC0 艺术 · 天文 · 极简壁纸', style: TextStyle(fontSize: 12.5, color: p.textMuted)),
+            Text('精美图片', style: TextStyle(fontSize: 12.5, color: p.textMuted)),
             const SizedBox(height: 28),
             const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
           ],

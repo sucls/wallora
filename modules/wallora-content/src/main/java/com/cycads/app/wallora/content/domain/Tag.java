@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -10,22 +11,19 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.util.Locale;
-import java.util.Set;
 
 /**
- * 标签。CLIP 自动打标必须收敛到受控枚举（方案 7.5 第 4 条），
+ * 标签。CLIP 自动打标必须收敛到受控词表（方案 7.5 第 4 条），
  * 否则标签会演化成大量语义漂移的词，检索不可用。
  *
- * <p>类型是受控枚举：{@code style | subject | color | place}；同名标签可跨类型存在。
+ * <p>类型指向标签类型字典（{@code cms_tag_types.code}，由 {@code TagTypeService} 校验存在性），
+ * 默认内置 {@code style | subject | color | place}；同名标签可跨类型存在。
  */
 @Entity
 @Table(name = "cms_tags")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Tag {
-
-    public static final Set<String> TYPES = Set.of("style", "subject", "color", "place");
 
     /** 主键（自增）。 */
     @Id
@@ -36,7 +34,7 @@ public class Tag {
     @Column(nullable = false, length = 64)
     private String name;
 
-    /** style | subject | color | place */
+    /** 标签类型编码（对应 cms_tag_types.code）。 */
     @Column(nullable = false, length = 16)
     private String type;
 
@@ -47,15 +45,12 @@ public class Tag {
     public static Tag create(String name, String type, Long parentId) {
         String n = name == null ? "" : name.trim();
         if (n.isEmpty()) {
-            throw new IllegalArgumentException("标签名称不可为空");
+            throw ContentException.illegalArgument("标签名称不可为空");
         }
         if (n.length() > 64) {
-            throw new IllegalArgumentException("标签名称不能超过 64 个字符");
+            throw ContentException.illegalArgument("标签名称不能超过 64 个字符");
         }
-        String t = type == null ? "" : type.trim().toLowerCase(Locale.ROOT);
-        if (!TYPES.contains(t)) {
-            throw new IllegalArgumentException("标签类型仅支持 style/subject/color/place: " + type);
-        }
+        String t = TagType.normalizeTagType(type);
         Tag tag = new Tag();
         tag.name = n;
         tag.type = t;
@@ -63,19 +58,16 @@ public class Tag {
         return tag;
     }
 
-    /** 后台修改标签名称或类型；name 去空白不可为空，type 必须是受控枚举。 */
+    /** 后台修改标签名称或类型；name 去空白不可为空，type 需为合法的类型编码（存在性由服务层查字典校验）。 */
     public void update(String name, String type) {
         String n = name == null ? "" : name.trim();
         if (n.isEmpty()) {
-            throw new IllegalArgumentException("标签名称不可为空");
+            throw ContentException.illegalArgument("标签名称不可为空");
         }
         if (n.length() > 64) {
-            throw new IllegalArgumentException("标签名称不能超过 64 个字符");
+            throw ContentException.illegalArgument("标签名称不能超过 64 个字符");
         }
-        String t = type == null ? "" : type.trim().toLowerCase(Locale.ROOT);
-        if (!TYPES.contains(t)) {
-            throw new IllegalArgumentException("标签类型仅支持 style/subject/color/place: " + type);
-        }
+        String t = TagType.normalizeTagType(type);
         this.name = n;
         this.type = t;
     }

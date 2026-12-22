@@ -85,6 +85,7 @@ node ../../tools/publish-mobile-update.mjs \
 - SDK：`D:\devtools\flutter_sdk\flutter`（Flutter 3.50.3 / Dart 3.14.3），使用国内镜像 `PUB_HOSTED_URL=https://pub.flutter-io.cn`、`FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`；Pub 缓存已迁至 `D:\devtools\pub_cache`
 - Android SDK：`D:\devtools\android_sdk`（NDK 28.2 / Platform 35、36 / Build-Tools 36.0.0 / CMake 3.22.1；C 盘原路径保留目录链接）
 - Android 配置：Gradle 9.5、AGP 9.3.1、Kotlin 2.4.20、compileSdk 36、minSdk 24；`android/gradle.properties` 关闭了 Kotlin 增量编译（`kotlin.incremental=false`），避免本机文件锁导致的 caches-jvm 关闭报错
+- 用户环境变量（已持久化，新开终端直接可用 `flutter` / `dart` / `adb`）：用户 `Path` 追加 `D://devtools//flutter_sdk//flutter//bin` 与 `D://devtools//android_sdk//platform-tools`；`ANDROID_HOME=D://devtools//android_sdk`、`PUB_CACHE=D://devtools//pub_cache`、`PUB_HOSTED_URL=https://pub.flutter-io.cn`、`FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`
 
 ## 实现约束
 

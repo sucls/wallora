@@ -22,7 +22,7 @@ import {
   Tag,
   Tooltip,
 } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import PageHeader from '../../components/PageHeader';
 import { getHomeHero, saveHomeHero, type AdminHomeHeroItem } from '../../services/homeHero';
 import { listImages } from '../../services/images';
@@ -53,7 +53,8 @@ export default function HomeHeroPage() {
 
   const heroQuery = useQuery({ queryKey: ['home-hero'], queryFn: getHomeHero });
   const config = heroQuery.data;
-  const maxSlots = config?.maxSlots ?? 3;
+  const maxSlots = config?.maxSlots ?? 10;
+  const pcSlots = config?.pcSlots ?? 3;
 
   const baselineIds = useMemo(
     () => (config ? (config.auto ? [] : config.items.map((item) => item.id)) : []),
@@ -115,7 +116,7 @@ export default function HomeHeroPage() {
       queryClient.setQueryData(['home-hero'], next);
       void queryClient.invalidateQueries({ queryKey: ['home-hero'] });
       void queryClient.invalidateQueries({ queryKey: ['home-hero-picker'] });
-      message.success(next.auto ? '已恢复自动模式：首页展示最新上架 3 张' : '首页主视觉已保存');
+      message.success(next.auto ? '已恢复自动模式：首页展示最新上架 3 张' : '首屏精选已保存');
     },
     onError: (error) => message.error(errorMessage(error)),
   });
@@ -140,7 +141,7 @@ export default function HomeHeroPage() {
       return;
     }
     if (currentIds.length >= maxSlots) {
-      message.warning(`最多展示 ${maxSlots} 张图片，请先移除一张`);
+      message.warning(`最多可配置 ${maxSlots} 张图片，请先移除一张`);
       return;
     }
     setDraftIds([...currentIds, row.id]);
@@ -161,7 +162,7 @@ export default function HomeHeroPage() {
   const resetAuto = () => {
     modal.confirm({
       title: '恢复自动模式？',
-      content: '将清空已配置的首页主视觉，首页自动展示最新上架的 3 张公开图片。',
+      content: '将清空已配置的首屏精选，首页自动展示最新上架的 3 张公开图片。',
       okText: '恢复自动',
       cancelText: '取消',
       onOk: () => saveMutation.mutateAsync([]),
@@ -170,18 +171,20 @@ export default function HomeHeroPage() {
 
   const saving = saveMutation.isPending;
   const showAutoPreview = config?.auto && currentIds.length === 0;
-  const slots = Array.from({ length: maxSlots }, (_, index) => {
-    if (showAutoPreview) return config.items[index] ?? null;
-    const id = currentIds[index];
-    return id === undefined ? null : itemById.get(id) ?? null;
-  });
+  // 自动模式只预览前 pcSlots 张；人工配置按已选顺序展示，未满上限时末尾保留一个添加位
+  const slots: Array<AdminHomeHeroItem | null> = showAutoPreview
+    ? (config?.items ?? []).slice(0, pcSlots)
+    : currentIds.map((id) => itemById.get(id) ?? null);
+  if (!showAutoPreview && slots.length < maxSlots) {
+    slots.push(null);
+  }
 
   return (
-    <div className="page admin-page home-hero-page">
+    <div className="page admin-page admin-page--scroll home-hero-page">
       <PageHeader
-        title="首页主视觉"
+        title="首屏精选"
         titleId="home-hero-title"
-        description="配置用户端门户首页首屏右侧展示的 3 张主视觉图片。未配置时自动取最新上架的 3 张公开图片；只能选择已上架且公开的图片，保存后门户刷新即生效。"
+        description={`配置首页首屏精选图片（最多 ${maxSlots} 张，按顺序展示）：门户 PC 首屏只取前 ${pcSlots} 张，APP 首页「编辑精选」横向展示全部。未配置时自动取最新上架的 ${pcSlots} 张公开图片；只能选择已上架且公开的图片，保存后门户刷新即生效。`}
         extra={
           <>
             <Button
@@ -218,7 +221,7 @@ export default function HomeHeroPage() {
         <Alert
           type="error"
           showIcon
-          title="首页主视觉配置加载失败"
+          title="首屏精选配置加载失败"
           description={errorMessage(heroQuery.error)}
           action={
             <Button size="small" onClick={() => void heroQuery.refetch()}>
@@ -251,13 +254,13 @@ export default function HomeHeroPage() {
       <div className="home-hero-board">
         <div className="home-hero-board-head">
           <div>
-            <h2 className="home-hero-board-title">首屏右侧主视觉</h2>
+            <h2 className="home-hero-board-title">首屏右侧精选</h2>
             <p className="home-hero-board-sub">
               {showAutoPreview
-                ? '自动预览 · 最新上架 3 张'
+                ? `自动预览 · 最新上架 ${pcSlots} 张`
                 : config?.auto
                   ? '自定义配置（未保存）'
-                  : '按槽位顺序展示，可在卡片上调整顺序或更换图片'}
+                  : `已选 ${currentIds.length} 张 · PC 展示前 ${Math.min(currentIds.length, pcSlots)} 张，APP 展示全部 · 可在卡片上调整顺序或更换图片`}
             </p>
           </div>
           <Button
@@ -277,14 +280,21 @@ export default function HomeHeroPage() {
           <div className="home-hero-slots">
             {slots.map((item, index) => {
               const invalid = item && !showAutoPreview && (item.status !== 'published' || item.visibility !== 'public');
+              const appOnly = !showAutoPreview && index >= pcSlots;
               return (
+                <Fragment key={index}>
+                  {index === pcSlots ? (
+                    <div className="home-hero-app-divider">
+                      <span>以下槽位仅 APP 首页「编辑精选」展示，PC 首屏只取前 {pcSlots} 张</span>
+                    </div>
+                  ) : null}
                 <div
-                  key={index}
-                  className={`home-hero-slot${item ? ' has-image' : ' is-empty'}${showAutoPreview ? ' is-auto' : ''}`}
+                  className={`home-hero-slot${item ? ' has-image' : ' is-empty'}${showAutoPreview ? ' is-auto' : ''}${appOnly ? ' is-app-only' : ''}`}
                 >
                   <div className="home-hero-slot-index">
                     <span>槽位 {index + 1}</span>
                     {showAutoPreview ? <Tag color="blue">自动</Tag> : null}
+                    {appOnly ? <Tag color="purple">仅 APP</Tag> : null}
                     {invalid ? <Tag color="red">已失效，请更换</Tag> : null}
                   </div>
                   {item ? (
@@ -360,6 +370,7 @@ export default function HomeHeroPage() {
                     </button>
                   )}
                 </div>
+                </Fragment>
               );
             })}
           </div>
@@ -368,15 +379,16 @@ export default function HomeHeroPage() {
         <div className="home-hero-tips">
           <h3>展示规则</h3>
           <ul>
-            <li>门户首页首屏右侧固定 3 个槽位，按槽位 1 → 3 的顺序叠放展示，点击可打开大图。</li>
-            <li>仅支持选择「已上架 + 公开可见」的图片；图片后续被下架或设为私有时，对应槽位自动由最新上架图片补齐。</li>
-            <li>未保存任何配置或点击「恢复自动」后，自动取最新上架的 3 张；配置少于 3 张时其余槽位同样自动补齐。</li>
+            <li>门户 PC 首页首屏右侧固定 {pcSlots} 个槽位，按槽位 1 → {pcSlots} 的顺序叠放展示，只取已选图片的前 {pcSlots} 张；超出的图片仅在 APP 首页横向展示。</li>
+            <li>APP 首页「编辑精选」横向滚动展示已选的全部图片（最多 {maxSlots} 张），顺序与槽位一致。</li>
+            <li>仅支持选择「已上架 + 公开可见」的图片；图片后续被下架或设为私有时自动跳过，不足 {pcSlots} 张时由最新上架图片补齐。</li>
+            <li>未保存任何配置或点击「恢复自动」后，自动取最新上架的 {pcSlots} 张。</li>
           </ul>
         </div>
       </div>
 
       <Drawer
-        title={pickerTarget?.mode === 'replace' ? '更换主视觉图片' : '选择主视觉图片'}
+        title={pickerTarget?.mode === 'replace' ? '更换精选图片' : '选择精选图片'}
         size={920}
         open={pickerOpen}
         onClose={() => setPickerTarget(null)}

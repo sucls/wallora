@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.account.service;
 
+import com.cycads.app.wallora.account.error.AccountException;
 import com.cycads.app.wallora.account.domain.AccountRules;
 import com.cycads.app.wallora.account.domain.Device;
 import com.cycads.app.wallora.account.domain.User;
@@ -75,6 +76,7 @@ public class AuthService {
         if (!AccountRules.isDeviceFp(fp)) {
             throw bad("deviceFp 格式不合法（16–64 位字母、数字、下划线或短横线）");
         }
+        log.trace("游客访问: deviceFp={} ip={}", fp, ip);
         OffsetDateTime now = OffsetDateTime.now();
         Device device = deviceRepository.findByDeviceFp(fp)
                 .orElseGet(() -> Device.firstSeen(fp, ip, now));
@@ -104,7 +106,7 @@ public class AuthService {
         }
         User saved = userRepository.save(
                 User.register(email, phone, passwordService.encode(password), nick));
-        log.info("新用户注册: userId={}", saved.getId());
+        log.info("新用户注册成功: userId={} 方式={}", saved.getId(), email != null ? "email" : "phone");
         return tokensFor(saved);
     }
 
@@ -121,6 +123,8 @@ public class AuthService {
         User user = found.orElse(null);
         if (user == null || user.getPasswordHash() == null || !user.isActive()
                 || !passwordService.matches(password, user.getPasswordHash())) {
+            log.warn("登录失败: 账号类型={} 用户存在={} 状态可用={}",
+                    key.contains("@") ? "email" : "phone", user != null, user != null && user.isActive());
             throw loginFailed();
         }
         if (passwordService.needsUpgrade(user.getPasswordHash())) {
@@ -128,6 +132,7 @@ public class AuthService {
             userRepository.save(user);
             log.info("密码哈希已升级为 Argon2id: userId={}", user.getId());
         }
+        log.info("登录成功: userId={} role={}", user.getId(), user.getRole());
         return tokensFor(user);
     }
 
@@ -138,27 +143,32 @@ public class AuthService {
         try {
             claims = tokenService.parse(refreshToken, TokenService.TYPE_REFRESH);
         } catch (InvalidTokenException e) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "刷新令牌无效或已过期");
+            throw AccountException.unauthorized("刷新令牌无效或已过期");
         }
         if (claims.userId() == null) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "刷新令牌无效或已过期");
+            throw AccountException.unauthorized("刷新令牌无效或已过期");
         }
         User user = userRepository.findById(claims.userId())
                 .filter(User::isActive)
-                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "账号不可用"));
+                .orElseThrow(() -> AccountException.unauthorized("账号不可用"));
+        log.info("刷新令牌成功: userId={} role={}", user.getId(), user.getRole());
         return tokensFor(user);
     }
 
     /** 当前身份：登录用户查库返回资料，游客只返回设备指纹与角色。 */
     @Transactional(readOnly = true)
     public MeView me(AuthPrincipal principal) {
+        if (log.isTraceEnabled()) {
+            log.trace("读取当前身份: userId={} role={} deviceFp={}", principal == null ? null : principal.userId(),
+                    principal == null ? null : principal.role(), principal == null ? null : principal.deviceFp());
+        }
         if (principal == null) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+            throw AccountException.unauthorized();
         }
         if (principal.userId() != null) {
             User user = userRepository.findById(principal.userId())
                     .filter(User::isActive)
-                    .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "账号不可用"));
+                    .orElseThrow(() -> AccountException.unauthorized("账号不可用"));
             return new MeView(user.getRole(), user.getId(), principal.deviceFp(),
                     user.getEmail(), user.getPhone(), user.getNickname(),
                     rolePermissionService.orderedPermissions(user.getRole()));
@@ -166,14 +176,14 @@ public class AuthService {
         if (principal.deviceFp() != null) {
             return new MeView(principal.role(), null, principal.deviceFp(), null, null, null, List.of());
         }
-        throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        throw AccountException.unauthorized();
     }
 
     /** 注销账号（软停用）：保留数据用于审计，refresh 立即失效。 */
     @Transactional
     public void deactivate(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "账号不存在"));
+                .orElseThrow(() -> AccountException.notFound("账号不存在"));
         user.disable();
         userRepository.save(user);
         log.info("用户注销: userId={}", userId);
@@ -181,6 +191,7 @@ public class AuthService {
 
     private AuthTokens tokensFor(User user) {
         AuthPrincipal principal = new AuthPrincipal(user.getId(), null, user.getRole());
+        log.trace("签发令牌对: userId={} role={}", user.getId(), user.getRole());
         String access = tokenService.issueAccessToken(principal);
         String refresh = tokenService.issueRefreshToken(user.getId(), user.getRole());
         return new AuthTokens(access, refresh, TOKEN_TYPE, properties.accessTtlSeconds(),
@@ -230,10 +241,10 @@ public class AuthService {
     }
 
     private static BusinessException bad(String message) {
-        return new BusinessException(ErrorCode.BAD_REQUEST, message);
+        return AccountException.badRequest(message);
     }
 
     private static BusinessException loginFailed() {
-        return new BusinessException(ErrorCode.UNAUTHORIZED, "账号或密码错误");
+        return AccountException.unauthorized("账号或密码错误");
     }
 }

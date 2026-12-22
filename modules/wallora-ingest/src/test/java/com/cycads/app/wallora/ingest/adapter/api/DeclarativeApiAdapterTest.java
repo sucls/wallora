@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.adapter.api;
 
+import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.ingest.config.AdapterConfigParser;
 import com.cycads.app.wallora.ingest.model.Candidate;
 import com.cycads.app.wallora.ingest.model.DiscoverRequest;
@@ -285,7 +286,7 @@ class DeclarativeApiAdapterTest {
                 """);
 
         assertThatThrownBy(() -> new DeclarativeApiAdapter(profile, new FakeHttp(), var -> null))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("NOT_SET_VAR");
     }
 
@@ -316,37 +317,184 @@ class DeclarativeApiAdapterTest {
         assertThatThrownBy(() -> profile("""
                 {"name":"no-license","base-url":"https://api.example.test","items-path":"data",
                  "fields":{"external-id":"id","image-url":["url"]}}
-                """)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("license");
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("license");
 
         assertThatThrownBy(() -> profile("""
                 {"name":"no-items","base-url":"https://api.example.test",
                  "fields":{"external-id":"id","image-url":["url"]},"license":"CC0"}
-                """)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("itemsPath");
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("itemsPath");
 
         assertThatThrownBy(() -> profile("""
                 {"name":"bad-var","base-url":"https://api.example.test","params":{"q":"{q}"},
                  "items-path":"data","fields":{"external-id":"id","image-url":["url"]},"license":"CC0"}
-                """)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("未知模板变量");
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("未知模板变量");
 
         assertThatThrownBy(() -> profile("""
                 {"name":"Bad Name","base-url":"https://api.example.test","items-path":"data",
                  "fields":{"external-id":"id","image-url":["url"]},"license":"CC0"}
-                """)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("name");
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("name");
 
         assertThatThrownBy(() -> profile("""
                 {"name":"get-with-body","base-url":"https://api.example.test","body":{"q":"{query}"},
                  "items-path":"data","fields":{"external-id":"id","image-url":["url"]},"license":"CC0"}
-                """)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("body");
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("body");
 
         assertThatThrownBy(() -> profile("""
                 {"name":"no-image-path","base-url":"https://api.example.test","items-path":"data",
                  "fields":{"external-id":"id"},"license":"CC0"}
-                """)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("imageUrl");
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("imageUrl");
 
         assertThatThrownBy(() -> profile("""
                 {"name":"gate-without-allowed","base-url":"https://api.example.test","items-path":"data",
                  "fields":{"external-id":"id","image-url":["url"]},"license":"CC0","license-field":"license"}
-                """)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("licenseAllowed");
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("licenseAllowed");
+    }
+
+    // ---------------------------------------------------------------- ADR-009 扩展能力
+
+    @Test
+    void cursorPaginationReadsNextTokenFromResponseAndSkipsEmptyCursorOnFirstRequest() {
+        FakeHttp http = new FakeHttp();
+        String first = "https://api.example.test/feed?q=x&limit=2";
+        String second = "https://api.example.test/feed?q=x&limit=2&cursor=t2";
+        http.json.put("GET " + first, """
+                {"data":[{"id":"a","img":"https://cdn.example.test/a.png"},
+                         {"id":"b","img":"https://cdn.example.test/b.png"}],
+                 "meta":{"next_token":"t2"}}
+                """);
+        http.json.put("GET " + second, """
+                {"data":[{"id":"c","img":"https://cdn.example.test/c.png"}],"meta":{}}
+                """);
+        DeclarativeApiAdapter adapter = adapter("""
+                {
+                  "name": "cursor-api",
+                  "base-url": "https://api.example.test",
+                  "path": "/feed",
+                  "params": {"q": "{query}", "limit": "{pageSize}", "cursor": "{cursor}"},
+                  "pagination": {"mode": "cursor", "cursor-param": "cursor",
+                                 "cursor-path": "meta.next_token", "default-size": 2, "max-pages": 5},
+                  "items-path": "data",
+                  "fields": {"external-id": "id", "image-url": ["img"]},
+                  "license": "CC0",
+                  "delay-ms": 0
+                }
+                """, http);
+
+        List<Candidate> candidates = adapter.discover(new DiscoverRequest("x", 10, null));
+
+        assertThat(candidates).extracting(Candidate::externalId).containsExactly("a", "b", "c");
+        assertThat(http.requests).extracting(HttpTransport.Request::url).containsExactly(first, second);
+    }
+
+    @Test
+    void offsetPaginationStepsByPageSizeAndStopsOnShortPage() {
+        FakeHttp http = new FakeHttp();
+        String first = "https://api.example.test/feed?q=x&offset=0&limit=2";
+        String second = "https://api.example.test/feed?q=x&offset=2&limit=2";
+        http.json.put("GET " + first, """
+                {"data":[{"id":"a","img":"https://cdn.example.test/a.png"},
+                         {"id":"b","img":"https://cdn.example.test/b.png"}]}
+                """);
+        http.json.put("GET " + second, """
+                {"data":[{"id":"c","img":"https://cdn.example.test/c.png"}]}
+                """);
+        DeclarativeApiAdapter adapter = adapter("""
+                {
+                  "name": "offset-api",
+                  "base-url": "https://api.example.test",
+                  "path": "/feed",
+                  "params": {"q": "{query}", "offset": "{offset}", "limit": "{pageSize}"},
+                  "pagination": {"mode": "offset", "page-param": "offset",
+                                 "start-page": 0, "default-size": 2, "max-pages": 3},
+                  "items-path": "data",
+                  "fields": {"external-id": "id", "image-url": ["img"]},
+                  "license": "CC0",
+                  "delay-ms": 0
+                }
+                """, http);
+
+        List<Candidate> candidates = adapter.discover(new DiscoverRequest("x", 10, null));
+
+        assertThat(candidates).extracting(Candidate::externalId).containsExactly("a", "b", "c");
+        assertThat(http.requests).extracting(HttpTransport.Request::url).containsExactly(first, second);
+    }
+
+    @Test
+    void imagesPathExpandsArrayIntoMultipleCandidatesAndExtraFlowsToNormalizedItem() {
+        FakeHttp http = new FakeHttp();
+        String url = "https://api.example.test/posts?limit=5";
+        http.json.put("GET " + url, """
+                {"items":[{"id":"p1","title":"Post","likes":"47","attachments":[
+                    {"url":"https://cdn.example.test/1.png"},{"url":"https://cdn.example.test/2.png"}]}]}
+                """);
+        http.bytes.put("https://cdn.example.test/1.png", png(20, 30));
+        http.bytes.put("https://cdn.example.test/2.png", png(20, 30));
+        DeclarativeApiAdapter adapter = adapter("""
+                {
+                  "name": "multi-api",
+                  "base-url": "https://api.example.test",
+                  "path": "/posts",
+                  "params": {"limit": "{maxResults}"},
+                  "items-path": "items",
+                  "fields": {"external-id": "id", "images-path": "attachments",
+                             "image-item-path": "url", "title": "title",
+                             "extra": {"likes": "likes"}},
+                  "license": "CC0",
+                  "delay-ms": 0
+                }
+                """, http);
+
+        List<Candidate> candidates = adapter.discover(new DiscoverRequest("", 5, null));
+
+        assertThat(candidates).extracting(Candidate::externalId).containsExactly("p1#1", "p1#2");
+        assertThat(candidates).extracting(Candidate::ref)
+                .containsExactly("https://cdn.example.test/1.png", "https://cdn.example.test/2.png");
+        assertThat(candidates.get(0).hints()).containsEntry("title", "Post")
+                .containsEntry("extra:likes", "47");
+        NormalizedItem item = adapter.normalize(candidates.get(0), adapter.acquire(candidates.get(0)));
+        assertThat(item.extra()).containsEntry("likes", "47");
+        assertThat(item.originalUrl()).isEqualTo("https://cdn.example.test/1.png");
+    }
+
+    @Test
+    void bodyResolvesEnvironmentVariables() {
+        FakeHttp http = new FakeHttp();
+        String url = "https://api.example.test/graphql";
+        http.json.put("POST " + url, "{\"data\":[]}");
+        DeclarativeApiAdapter adapter = adapter("""
+                {
+                  "name": "env-body-api",
+                  "base-url": "https://api.example.test",
+                  "path": "/graphql",
+                  "method": "POST",
+                  "body": {"q": "{query}", "token": "${TOKEN}"},
+                  "items-path": "data",
+                  "fields": {"external-id": "id", "image-url": ["url"]},
+                  "license": "CC0",
+                  "delay-ms": 0
+                }
+                """, http);
+
+        adapter.discover(new DiscoverRequest("art", 3, null));
+
+        JsonNode body = readJson(http.requests.get(0).body());
+        assertThat(body.get("token").asText()).isEqualTo("secret-token");
+        assertThat(body.get("q").asText()).isEqualTo("art");
+    }
+
+    @Test
+    void invalidPaginationConfigIsRejected() {
+        assertThatThrownBy(() -> profile("""
+                {"name":"cursor-no-param","base-url":"https://api.example.test","items-path":"data",
+                 "fields":{"external-id":"id","image-url":["url"]},"license":"CC0",
+                 "pagination":{"mode":"cursor","cursor-path":"meta.next"}}
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("cursor-param");
+
+        assertThatThrownBy(() -> profile("""
+                {"name":"offset-no-param","base-url":"https://api.example.test","items-path":"data",
+                 "fields":{"external-id":"id","image-url":["url"]},"license":"CC0",
+                 "pagination":{"mode":"offset","start-page":0,"default-size":10}}
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("page-param");
     }
 
     private static String enc(String value) {

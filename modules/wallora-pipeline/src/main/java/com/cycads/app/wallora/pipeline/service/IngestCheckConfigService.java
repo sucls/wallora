@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.pipeline.service;
 
+import com.cycads.app.wallora.pipeline.error.PipelineException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.pipeline.domain.IngestCheckConfigEntity;
@@ -7,6 +8,7 @@ import com.cycads.app.wallora.pipeline.query.IngestCheckConfigRepository;
 import com.cycads.app.wallora.pipeline.service.checks.IngestCheck;
 import com.cycads.app.wallora.pipeline.service.checks.IngestCheckRegistry;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +26,7 @@ import java.util.stream.Collectors;
  * <p>PUT 语义：enabled/params 为 null 表示保持不变；params 一旦提供即整体替换
  * （必须是该组件全部定义参数的完整合法集合），只传 enabled 不触发参数校验。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class IngestCheckConfigService {
@@ -54,6 +57,7 @@ public class IngestCheckConfigService {
 
     /** 每个批次开始时解析一次：库内配置覆盖组件默认值（缺行用默认）。 */
     public Map<String, IngestCheckRegistry.EffectiveCheck> effectiveConfigs() {
+        log.trace("读取入库校验生效配置");
         Map<String, IngestCheckConfigEntity> rows = rowsByKey();
         Map<String, IngestCheckRegistry.EffectiveCheck> out = new LinkedHashMap<>();
         for (IngestCheck check : registry.checks()) {
@@ -158,6 +162,6 @@ public class IngestCheckConfigService {
     }
 
     private static BusinessException bad(String message) {
-        return new BusinessException(ErrorCode.BAD_REQUEST, message);
+        return PipelineException.badRequest(message);
     }
 }

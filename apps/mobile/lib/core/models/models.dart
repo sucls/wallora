@@ -41,6 +41,8 @@ class ImageCard {
     required this.dominantColor,
     required this.categoryId,
     required this.imageUrl,
+    this.thumbUrl,
+    this.blurDataUrl,
   });
 
   final int id;
@@ -51,10 +53,24 @@ class ImageCard {
   final double ratio;
   final String? dominantColor;
   final int? categoryId;
+
+  /// 原图地址（仅兼容旧接口 / 兜底）。
   final String imageUrl;
+
+  /// 缩略图（最长边 960）；未生成时为空。
+  final String? thumbUrl;
+
+  /// 模糊占位（极小 JPEG 的 data URL）；为空时用主色占位。
+  final String? blurDataUrl;
 
   /// 宽高比（width / height），用于瀑布流占位高度。
   double get aspectRatio => width > 0 && height > 0 ? width / height : 0.7;
+
+  /// 列表 / 瀑布流 / 首页精选条实际加载的地址：优先缩略图，缺失时回退原图。
+  String get listImageUrl {
+    final thumb = thumbUrl;
+    return (thumb != null && thumb.isNotEmpty) ? thumb : imageUrl;
+  }
 
   factory ImageCard.fromJson(Map<String, dynamic> json) => ImageCard(
         id: _asInt(json['id']),
@@ -66,6 +82,8 @@ class ImageCard {
         dominantColor: json['dominantColor'] as String?,
         categoryId: _asNullableInt(json['categoryId']),
         imageUrl: json['imageUrl'] as String? ?? '',
+        thumbUrl: json['thumbUrl'] as String?,
+        blurDataUrl: json['blurDataUrl'] as String?,
       );
 }
 
@@ -105,6 +123,8 @@ class ImageDetail {
     required this.imageUrl,
     required this.downloadUrl,
     required this.tags,
+    this.thumbUrl,
+    this.blurDataUrl,
   });
 
   final int id;
@@ -123,9 +143,16 @@ class ImageDetail {
   final String? source;
   final String? sourcePage;
   final bool attributionRequired;
+  /// 原图地址（保存到相册 / 设为壁纸使用）。
   final String imageUrl;
   final String downloadUrl;
   final List<ImageTagRef> tags;
+
+  /// 缩略图（最长边 960）；未生成时为空。
+  final String? thumbUrl;
+
+  /// 模糊占位（极小 JPEG 的 data URL）。
+  final String? blurDataUrl;
 
   double get aspectRatio => width > 0 && height > 0 ? width / height : 0.7;
 
@@ -149,6 +176,8 @@ class ImageDetail {
         imageUrl: json['imageUrl'] as String? ?? '',
         downloadUrl: json['downloadUrl'] as String? ?? '',
         tags: _asMapList(json['tags']).map(ImageTagRef.fromJson).toList(),
+        thumbUrl: json['thumbUrl'] as String?,
+        blurDataUrl: json['blurDataUrl'] as String?,
       );
 }
 

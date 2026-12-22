@@ -1,4 +1,4 @@
-import { PlusOutlined, ReloadOutlined, SearchOutlined, TagsOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, SearchOutlined, TagsOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -18,34 +18,27 @@ import {
 import { useMemo, useState } from 'react';
 import PageHeader from '../../components/PageHeader';
 import { useTableScrollY } from '../../hooks/useTableScrollY';
-import {
-  createTag,
-  deleteTag,
-  listTags,
-  TAG_TYPE_COLORS,
-  TAG_TYPE_LABELS,
-  TAG_TYPES,
-  updateTag,
-  type AdminTagUpsertRequest,
-  type AdminTagView,
-  type TagType,
-} from '../../services/tags';
+import { createTag, deleteTag, listTags, updateTag, type AdminTagUpsertRequest, type AdminTagView } from '../../services/tags';
 import { errorMessage } from '../../shared/format';
+import { useTagTypes } from '../../shared/tagTypes';
+import TagTypeDrawer from './TagTypeDrawer';
 
 interface FormValues {
   name: string;
-  type: TagType;
+  type: string;
 }
 
 export default function TagsPage() {
   const { message, modal } = App.useApp();
   const queryClient = useQueryClient();
   const [keyword, setKeyword] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | TagType>('all');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [typeDrawerOpen, setTypeDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<AdminTagView | null>(null);
   const [form] = Form.useForm<FormValues>();
   const { ref, y } = useTableScrollY(168);
+  const { types: tagTypes, labelOf: tagTypeLabel, colorOf: tagTypeColor } = useTagTypes();
 
   const tagsQuery = useQuery({
     queryKey: ['admin-tags', { q: keyword, type: typeFilter === 'all' ? undefined : typeFilter }],
@@ -79,21 +72,22 @@ export default function TagsPage() {
 
   const tags = tagsQuery.data ?? [];
   const totals = useMemo(() => {
-    const map: Record<string, number> = { style: 0, subject: 0, color: 0, place: 0 };
+    const map: Record<string, number> = {};
     for (const tag of tags) map[tag.type] = (map[tag.type] ?? 0) + 1;
     return map;
   }, [tags]);
+  const defaultType = tagTypes.find((item) => item.code === 'subject')?.code ?? tagTypes[0]?.code ?? '';
 
   const openCreate = () => {
     setEditing(null);
     form.resetFields();
-    form.setFieldsValue({ type: 'subject' });
+    form.setFieldsValue({ type: defaultType });
     setDrawerOpen(true);
   };
 
   const openEdit = (record: AdminTagView) => {
     setEditing(record);
-    form.setFieldsValue({ name: record.name, type: record.type as TagType });
+    form.setFieldsValue({ name: record.name, type: record.type });
     setDrawerOpen(true);
   };
 
@@ -145,9 +139,7 @@ export default function TagsPage() {
       dataIndex: 'type',
       key: 'type',
       width: 140,
-      render: (value: string) => (
-        <Tag color={TAG_TYPE_COLORS[value] ?? 'default'}>{TAG_TYPE_LABELS[value as TagType] ?? value}</Tag>
-      ),
+      render: (value: string) => <Tag color={tagTypeColor(value)}>{tagTypeLabel(value)}</Tag>,
     },
     {
       title: '关联图片',
@@ -179,7 +171,7 @@ export default function TagsPage() {
       <PageHeader
         title="标签管理"
         titleId="tags-title"
-        description="维护受控标签词表（风格 / 主体 / 颜色 / 地点）。新采集的图片可在这里补建标签，再到图片库中打标或采纳智能推荐。"
+        description="维护受控标签词表；标签类型（风格 / 主体 / 颜色 / 地点等）可在「类型管理」中新增与调整。新采集的图片可在这里补建标签，再到图片库中打标或采纳智能推荐。"
         extra={
           <>
             <Button
@@ -188,6 +180,9 @@ export default function TagsPage() {
               loading={tagsQuery.isFetching && !tagsQuery.isPending}
             >
               刷新
+            </Button>
+            <Button icon={<UnorderedListOutlined />} onClick={() => setTypeDrawerOpen(true)}>
+              类型管理
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
               新增标签
@@ -221,15 +216,16 @@ export default function TagsPage() {
             />
             <Segmented
               value={typeFilter}
-              onChange={(value) => setTypeFilter(value as 'all' | TagType)}
+              onChange={(value) => setTypeFilter(String(value))}
               options={[
                 { label: '全部', value: 'all' },
-                ...TAG_TYPES.map((type) => ({ label: TAG_TYPE_LABELS[type], value: type })),
+                ...tagTypes.map((type) => ({ label: type.label, value: type.code })),
               ]}
             />
           </div>
           <span className="table-summary">
-            共 <strong>{tags.length}</strong> 个标签 · 风格 {totals.style} · 主体 {totals.subject} · 颜色 {totals.color} · 地点 {totals.place}
+            共 <strong>{tags.length}</strong> 个标签
+            {tagTypes.map((type) => ` · ${type.label} ${totals[type.code] ?? 0}`).join('')}
           </span>
         </div>
         <Table<AdminTagView>
@@ -280,18 +276,20 @@ export default function TagsPage() {
           <Form.Item
             name="type"
             label="标签类型"
-            tooltip="受控词表：风格 style、主体 subject、颜色 color、地点 place；同名标签可跨类型存在"
+            tooltip="取自可维护的标签类型字典（在「类型管理」中增改）；同名标签可跨类型存在"
             rules={[{ required: true, message: '请选择标签类型' }]}
           >
             <Select
-              options={TAG_TYPES.map((type) => ({
-                value: type,
-                label: `${TAG_TYPE_LABELS[type]}（${type}）`,
+              options={tagTypes.map((type) => ({
+                value: type.code,
+                label: `${type.label}（${type.code}）`,
               }))}
             />
           </Form.Item>
         </Form>
       </Drawer>
+
+      <TagTypeDrawer open={typeDrawerOpen} onClose={() => setTypeDrawerOpen(false)} />
     </div>
   );
 }

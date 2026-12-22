@@ -72,19 +72,23 @@ class _HomePageState extends State<HomePage> {
       final heroFuture = _safeList(api.homeHero);
       final categoryFuture = _safeList(api.categories);
       final page = await pageFuture;
-      final heroes = await heroFuture;
-      final categories = await categoryFuture;
       if (!mounted) return;
+      // 图片列表先到先渲染，不等精选条与分类接口
       setState(() {
         _items
           ..clear()
           ..addAll(page.items);
         _cursor = page.nextCursor;
         _hasMore = page.hasMore;
-        _heroes = heroes;
-        _categories = categories;
         _loading = false;
         _error = null;
+      });
+      final heroes = await heroFuture;
+      final categories = await categoryFuture;
+      if (!mounted) return;
+      setState(() {
+        _heroes = heroes;
+        _categories = categories;
       });
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -282,9 +286,11 @@ class _HomePageState extends State<HomePage> {
                         fit: StackFit.expand,
                         children: [
                           RemoteImage(
-                            url: image.imageUrl,
-                            cacheWidth: 700,
+                            url: image.listImageUrl,
+                            fallbackUrl: image.imageUrl,
+                            cacheWidth: 768,
                             placeholderColor: colorValue == null ? null : Color(colorValue),
+                            blurDataUrl: image.blurDataUrl,
                           ),
                           Positioned(
                             left: 10,

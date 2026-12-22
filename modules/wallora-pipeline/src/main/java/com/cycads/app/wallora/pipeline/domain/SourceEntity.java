@@ -61,6 +61,10 @@ public class SourceEntity {
     @Column(nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> config = Map.of();
 
+    /** 图源官网地址（管理端「访问官网」入口；通道/本地目录等可为空）。 */
+    @Column(name = "homepage_url", length = 512)
+    private String homepageUrl;
+
     /** 最近一次采集完成时间；为空表示从未采集。 */
     @Column(name = "last_sync_at")
     private OffsetDateTime lastSyncAt;
@@ -99,6 +103,15 @@ public class SourceEntity {
 
     public void markSynced(OffsetDateTime at) {
         this.lastSyncAt = at;
+    }
+
+    /** 设置/清除官网地址（null 或空白表示无官网）。 */
+    public void changeHomepage(String homepageUrl) {
+        if (homepageUrl == null || homepageUrl.isBlank()) {
+            this.homepageUrl = null;
+        } else {
+            this.homepageUrl = homepageUrl.trim();
+        }
     }
 
     private static Map<String, Object> copyConfig(Map<String, Object> config) {

@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -44,7 +45,7 @@ public class Favorite {
 
     public static Favorite create(Long userId, Long imageId) {
         if (userId == null || imageId == null) {
-            throw new IllegalArgumentException("userId 与 imageId 不可为空");
+            throw ContentException.illegalArgument("userId 与 imageId 不可为空");
         }
         Favorite favorite = new Favorite();
         favorite.userId = userId;

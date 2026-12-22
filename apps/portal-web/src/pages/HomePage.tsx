@@ -34,7 +34,7 @@ export default function HomePage() {
     getNextPageParam: (lastPage) => (lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined),
   });
 
-  // 首页右侧主视觉：优先使用管理端「首页主视觉」配置，未配置/失败时回退为最新上架前 3 张
+  // 首页右侧主视觉：优先使用管理端「首屏精选」配置，未配置/失败时回退为最新上架
   const heroQuery = useQuery({
     queryKey: ['home-hero'],
     queryFn: fetchHomeHero,
@@ -50,8 +50,9 @@ export default function HomePage() {
     () => (categories ?? []).reduce((sum, category) => sum + category.imageCount, 0),
     [categories],
   );
+  // PC 版式固定 3 个错落槽位：配置多于 3 张时只取前 3 张（全部配置由 APP 首页横向展示）
   const heroImages = useMemo(
-    () => (heroQuery.data && heroQuery.data.length > 0 ? heroQuery.data : images.slice(0, 3)),
+    () => (heroQuery.data && heroQuery.data.length > 0 ? heroQuery.data : images).slice(0, 3),
     [heroQuery.data, images],
   );
   const heroIdsKey = heroImages.map((image) => image.id).join(',');
@@ -147,7 +148,7 @@ export default function HomePage() {
         <div className="hero-copy">
           <p className="eyebrow hero-eyebrow">
             <span className="eyebrow-dot" />
-            CURATED WALLPAPER · 本地演示画廊
+            精美图片
           </p>
           <h1 className="hero-title">
             <span className="line-mask">
@@ -200,7 +201,12 @@ export default function HomePage() {
                 onClick={() => openImage(image)}
                 aria-label={`查看 ${image.title}`}
               >
-                <img src={image.imageUrl} alt={image.title} decoding="async" loading={index === 1 ? 'eager' : 'lazy'} />
+                <img
+                  src={image.thumbUrl ?? image.imageUrl}
+                  alt={image.title}
+                  decoding="async"
+                  loading={index === 1 ? 'eager' : 'lazy'}
+                />
                 <span className="hero-card-tag">
                   <strong>{image.title}</strong>
                   <em>{image.width}×{image.height}</em>

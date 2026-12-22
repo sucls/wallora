@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.spi;
 
+import com.cycads.app.wallora.ingest.error.IngestException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -66,7 +67,7 @@ public class IngestAdapterRegistry {
 
     public IngestAdapter require(String sourceKey) {
         return find(sourceKey).orElseThrow(() ->
-                new IllegalArgumentException("未注册的图源: " + sourceKey));
+                IngestException.illegalArgument("未注册的图源: " + sourceKey));
     }
 
     /** 按类型筛选，便于按批次只跑某一类适配器。 */
@@ -97,7 +98,8 @@ public class IngestAdapterRegistry {
             registerStrict(merged, adapter);
         }
         List<AdapterDefinitionProvider> ordered = new ArrayList<>(providers);
-        ordered.sort(Comparator.comparing(AdapterDefinitionProvider::overrides));
+        ordered.sort(Comparator.comparing(AdapterDefinitionProvider::overrides)
+                .thenComparingInt(AdapterDefinitionProvider::order));
         for (AdapterDefinitionProvider provider : ordered) {
             for (IngestAdapter adapter : provider.adapters()) {
                 if (provider.overrides()) {

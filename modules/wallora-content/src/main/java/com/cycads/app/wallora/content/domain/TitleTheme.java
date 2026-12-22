@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -50,7 +51,7 @@ public class TitleTheme {
                                     Boolean enabled, Integer sort) {
         String key = themeKey == null ? "" : themeKey.trim().toLowerCase(Locale.ROOT);
         if (!KEY_PATTERN.matcher(key).matches()) {
-            throw new IllegalArgumentException("主题键需为 2~32 位小写字母/数字/连字符/下划线: " + themeKey);
+            throw ContentException.illegalArgument("主题键需为 2~32 位小写字母/数字/连字符/下划线: " + themeKey);
         }
         TitleTheme theme = new TitleTheme();
         theme.themeKey = key;
@@ -77,17 +78,17 @@ public class TitleTheme {
     private static String validateName(String name) {
         String n = name == null ? "" : name.trim();
         if (n.isEmpty()) {
-            throw new IllegalArgumentException("主题名称不可为空");
+            throw ContentException.illegalArgument("主题名称不可为空");
         }
         if (n.length() > 64) {
-            throw new IllegalArgumentException("主题名称不能超过 64 个字符");
+            throw ContentException.illegalArgument("主题名称不能超过 64 个字符");
         }
         return n;
     }
 
     private static int validatePercent(int value) {
         if (value < 0 || value > 100) {
-            throw new IllegalArgumentException("独立短标题概率需在 0~100 之间: " + value);
+            throw ContentException.illegalArgument("独立短标题概率需在 0~100 之间: " + value);
         }
         return value;
     }

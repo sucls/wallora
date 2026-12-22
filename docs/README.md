@@ -7,39 +7,44 @@
 1. [产品与开发方案](./product/plan.md) —— 产品定位、商业判断、功能清单、数据模型、技术选型与开发计划
 2. [架构总览](./architecture/overview.md) —— 系统全景图、模块依赖图、部署拓扑与数据模型（Mermaid 图）
 3. [核心流程图](./architecture/flows.md) —— 鉴权、采集入库、标题命名、存储切换、图片删除、前台访问（Mermaid 图）
-4. [ADR 决策记录](./architecture/overview.md#决策记录adr) —— 8 份关键架构决策的背景与取舍
+4. [ADR 决策记录](./architecture/overview.md#决策记录adr) —— 9 份关键架构决策的背景与取舍
 5. [API 契约](./api/) —— 各接口域的请求 / 响应说明，配合 `contracts/openapi.yaml`
 6. [变更记录](./CHANGELOG.md) —— 版本里程碑
 7. [移动端真机联调指南](./development/mobile-debugging.md) —— USB `adb reverse`、地址注入、真机验证命令与排障
+8. [日志与异常规范](./development/logging-and-errors.md) —— 日志级别 / 请求 ID 链路 / trace 排查、错误码与模块异常工具类
 
 ## 文档地图
 
-| 路径 | 内容 |
-|---|---|
-| [product/plan.md](./product/plan.md) | 产品与开发方案（v1.4.47，唯一开发依据） |
-| [product/categories.md](./product/categories.md) | 分类树（9 类目 + 41 分类）与标签词表（102 个） |
-| [product/reference-sites.md](./product/reference-sites.md) | 素材来源与参考站点（含合规提示） |
-| [architecture/overview.md](./architecture/overview.md) | 系统架构图、模块边界、部署拓扑、数据模型 ER |
-| [architecture/flows.md](./architecture/flows.md) | 核心业务流程图（6 张 Mermaid 图） |
-| [development/mobile-debugging.md](./development/mobile-debugging.md) | 安卓端真机联调：USB 反向映射原理、后端地址注入、验证命令、常见问题与安全边界 |
-| [architecture/ADR-001 ~ 008](./architecture/overview.md#决策记录adr) | 架构决策记录 |
-| [api/public-content.md](./api/public-content.md) | 公开内容：图片列表 / 详情 / 分类 / 标签 / 首页主视觉 / 收藏 |
-| [api/auth.md](./api/auth.md) | 登录注册、游客设备、刷新、当前身份、注销 |
-| [api/admin-content.md](./api/admin-content.md) | 图片库、分类、标签、命名词库、首页主视觉 |
-| [api/admin-ingest.md](./api/admin-ingest.md) | 图源、采集任务、批次、校验组件 |
-| [api/admin-system.md](./api/admin-system.md) | 用户与角色、存储管理、系统接口 |
-| [api/categories-and-tags.md](./api/categories-and-tags.md) | 分类与标签接口补充说明 |
-| [CHANGELOG.md](./CHANGELOG.md) | 版本变更记录（里程碑） |
+| 路径                                                                     | 内容                                                                          |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| [product/plan.md](./product/plan.md)                                     | 产品与开发方案（v1.4.47，唯一开发依据）                                       |
+| [product/categories.md](./product/categories.md)                         | 分类树（9 类目 + 41 分类）与标签词表（102 个）                                |
+| [product/reference-sites.md](./product/reference-sites.md)               | 素材来源与参考站点（含合规提示）                                              |
+| [architecture/overview.md](./architecture/overview.md)                   | 系统架构图、模块边界、部署拓扑、数据模型 ER                                   |
+| [architecture/flows.md](./architecture/flows.md)                         | 核心业务流程图（6 张 Mermaid 图）                                             |
+| [development/mobile-debugging.md](./development/mobile-debugging.md)     | 安卓端真机联调：USB 反向映射原理、后端地址注入、验证命令、常见问题与安全边界  |
+| [development/logging-and-errors.md](./development/logging-and-errors.md) | 日志规范（级别 / 请求链路 / trace 排查）与异常体系（错误码 / 模块异常工具类） |
+| [architecture/ADR-001 ~ 009](./architecture/overview.md#决策记录adr)     | 架构决策记录                                                                  |
+| [api/public-content.md](./api/public-content.md)                         | 公开内容：图片列表 / 详情 / 分类 / 标签 / 首屏精选 / 收藏                     |
+| [api/auth.md](./api/auth.md)                                             | 登录注册、游客设备、刷新、当前身份、注销                                      |
+| [api/admin-content.md](./api/admin-content.md)                           | 图片库、分类、标签、命名词库、首屏精选                                        |
+| [api/admin-ingest.md](./api/admin-ingest.md)                             | 图源、采集任务、批次、校验组件                                                |
+| [api/admin-system.md](./api/admin-system.md)                             | 用户与角色、存储管理、系统接口                                                |
+| [api/categories-and-tags.md](./api/categories-and-tags.md)               | 分类与标签接口补充说明                                                        |
+| [../apps/chrome-extension/README.md](../apps/chrome-extension/README.md) | Chrome 图片采集扩展：安装、设置、扫描筛选、站点规则与推送限制                 |
+| [CHANGELOG.md](./CHANGELOG.md)                                           | 版本变更记录（里程碑）                                                        |
 
-## 当前状态（2026-12-21）
+## 当前状态（2026-12-22）
 
 **已完成**
 
-- 服务端（Spring Boot 4.2 / JDK 17，7 个业务模块 + `apps/server`）：账号 / JWT / RBAC、内容库（分类 / 标签 / 图片 / 合集 / 收藏 / 审核日志）、命名词库 + 分类 / 标签匹配、S3 兼容存储在线切换与同步、声明式图源（API / 站点 / 目录）+ 定时采集 + 入库校验组件链、首页主视觉配置
-- 数据库：Flyway **V1–V15** 全部应用，33 张表，按模块统一前缀（`sys_` / `cms_` / `stat_` / `quota_` / `ingest_` / `storage_settings`）
-- 管理端（React 19 + antd 6）：12 项菜单（工作台、图片库、分类、标签、命名词库、首页主视觉、图源、采集任务、校验组件、用户、角色、存储）
+- 服务端（Spring Boot 4.2 / JDK 17，7 个业务模块 + `apps/server`）：账号 / JWT / RBAC、内容库（分类 / 标签 / 图片 / 合集 / 收藏 / 审核日志）、命名词库 + 分类 / 标签匹配、S3 兼容存储在线切换与同步、声明式图源（API / 站点 / 目录 / 单文件预设）+ 定时采集 + 入库校验组件链、首屏精选配置
+- 采集扩展（ADR-009）：图片元信息落库（EXIF/IPTC/XMP/ICC、原始 URL、真实 MIME、SHA-256）、Push 通道（`POST /api/admin/push` + `ingest_push_inbox` + `chrome-push` 适配器，支持 bytes/URL 两种取图与幂等重试）、图源官网维护（`homepage_url`）；派生图（thumb 960 / blur 20）支持 WebP 与 AVIF 源图解码（WebP 内置 TwelveMonkeys，AVIF 回退 `ffmpeg`）
+- 数据库：Flyway **V1–V25** 全部应用，按模块统一前缀（`sys_` / `cms_` / `stat_` / `quota_` / `ingest_` / `storage_settings`）；包含 ADR-009 的 V16–V21 元信息字段、摘要修正、平台源预置、推送收件箱、采集任务与图源官网迁移
+- 管理端（React 19 + antd 6）：12 项菜单（工作台、图片库、分类、标签、命名词库、首屏精选、图源、采集任务、校验组件、用户、角色、存储）
 - 用户端（React 19 + Vite 8）：首页极光瀑布、探索、详情灯箱、收藏、登录注册、**幻映秀场 17 幕**
-- 安卓端（Flutter 3.50 / Dart 3.14，`apps/mobile`）：首页瀑布流与类目筛选、分类页与「大类 → 小类」二级筛选、搜索、详情与全屏查看器、收藏、登录注册、游客态、保存到相册、设为壁纸；个人中心头像（本机相册选图）、设置页（跟随系统 / 亮色 / 暗色主题、纯色 / 渐变 / 自选图片背景及旋转模糊遮罩、缓存统计与清理）；默认全屏悬浮毛玻璃导航；`flutter analyze` 零问题、`flutter test` 23 项通过、Debug APK 构建并真机验证通过；支持运行时修改服务端地址与设置页检查更新（原生下载并调起安装）
+- Chrome 扩展（`apps/chrome-extension`，Manifest V3，当前 0.5.10）：支持侧边栏 / 浮动面板切换、顶部「功能说明」悬浮介绍、从顶部自动分段滚动扫描懒加载图片、长页「继续」接续扫描、手动滚动后「从此处扫」（适配无限滚动刷新续采）、尺寸/类型/布局/网址筛选与多种布局、清除筛选并恢复默认布局、清除扫描结果后从空列表重新开始、悬停打开/本地下载、批量保存到本地与推送到 Wallora（单次提交一个 multipart 请求，单批上限 200 张，推送后自动取消成功项勾选并保留失败项）、右键单图推送及多站点原图地址升级规则
+- 安卓端（Flutter 3.50 / Dart 3.14，`apps/mobile`）：首页瀑布流与类目筛选、分类页与「大类 → 小类」二级筛选、搜索、详情与全屏查看器、收藏、登录注册、游客态、保存到相册、设为壁纸；个人中心头像（本机相册选图）、设置页（跟随系统 / 亮色 / 暗色主题、纯色 / 渐变 / 自选图片背景及旋转模糊遮罩、缓存统计与清理）；默认全屏悬浮毛玻璃导航；`flutter analyze` 零问题、`flutter test` 26 项通过、Debug APK 构建并真机验证通过；支持运行时修改服务端地址与设置页检查更新（原生下载并调起安装）；最新已发布 0.1.5+6 更新清单
 - 质量：`mvn test` 315 项通过（含 ArchUnit）；两端 `npm run build` 通过；Playwright UI 冒烟通过（用户端 76 项、零控制台错误）
 
 **本机环境**
@@ -52,7 +57,7 @@
 
 **下一阶段目标（建议优先级）**
 
-1. **P0 安卓端体验闭环**：缩略图 / 预览图 / 原图三档分离（列表 `thumbUrl`、详情 `previewUrl`、原图仅下载/设壁纸）+ 图片磁盘缓存与离线浏览（LRU + 容量上限，清缓存不误删头像 / 背景图），解决列表加载慢；收藏页 4 种基础查看样式（双列瀑布、三列网格、单列大图、沉浸轮播）；新增「翻看」页签（探探式左右滑：右滑喜欢并收藏、左滑不喜欢、撤回、偏好入库，见 `docs/product/plan.md` v1.4.48）。
+1. **P0 安卓端体验闭环**：缩略图 / 原图两档分离（列表 `thumbUrl`、详情与下载直接用原图）+ 图片磁盘缓存与离线浏览（LRU + 容量上限，清缓存不误删头像 / 背景图），解决列表加载慢；收藏页 4 种基础查看样式（双列瀑布、三列网格、单列大图、沉浸轮播）；新增「翻看」页签（探探式左右滑：右滑喜欢并收藏、左滑不喜欢、撤回、偏好入库，见 `docs/product/plan.md` v1.4.48）。
 2. **P0 服务端内容闭环**：管理端审核队列页面（通过 / 驳回 / 下架 + `cms_review_logs`）与批量审核；Worker 派生管线（1080p / 缩略图 / WebP / AVIF、EXIF 清洗），Web 与移动端切到派生图；V16 `cms_swipe_feedbacks` 与 `/api/v1/swipe/feed|feedback`；`/files/**` 流式下发、分级签名 TTL 与防盗链细化；下载配额扣减与 `stat_download_logs` 联动（含安卓端 1080p / 原图下载进度）。
 3. **P1 运营与治理**：专题 / 合集编排与首页运营位；CLIP 自动打标、相似图去重；工作台趋势图表；采集失败条目重跑 / 批量重跑、进行中日志 SSE；操作审计日志（`sys_audit_logs`）与按钮级权限。
 4. **P1 交付与可观测**：nginx / Vite 端口与路径配置模板入 `deploy/`（不依赖本机 nginx 安装目录）；HTTPS 域名、正式 release 签名与发版流水线（CI：`mvn test` + 两端 `npm run build` + `flutter analyze/test/build apk`）；健康检查、结构化日志与 PostgreSQL 备份恢复演练。

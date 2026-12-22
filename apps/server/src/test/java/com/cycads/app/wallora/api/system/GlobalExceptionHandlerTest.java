@@ -28,6 +28,21 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void moduleBadRequestCodeAndIllegalArgumentMapTo400() {
+        ResponseEntity<ApiResponse<Void>> r1 = handler.handleBusiness(
+                new BusinessException(ErrorCode.INGEST_BAD_REQUEST, "分页游标非法（应为页码/偏移量）: abc"));
+        assertThat(r1.getStatusCode().value()).isEqualTo(400);
+        assertThat(r1.getBody()).isNotNull();
+        assertThat(r1.getBody().code()).isEqualTo(43200);
+
+        ResponseEntity<ApiResponse<Void>> r2 = handler.handleIllegalArgument(new IllegalArgumentException("bad param"));
+        assertThat(r2.getStatusCode().value()).isEqualTo(400);
+        assertThat(r2.getBody()).isNotNull();
+        assertThat(r2.getBody().code()).isEqualTo(ErrorCode.BAD_REQUEST.code());
+        assertThat(r2.getBody().message()).doesNotContain("bad param");
+    }
+
+    @Test
     void unexpectedExceptionHidesInternals() {
         ResponseEntity<ApiResponse<Void>> r = handler.handleOther(new IllegalStateException("db password=secret"));
         assertThat(r.getStatusCode().value()).isEqualTo(500);

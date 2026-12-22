@@ -16,10 +16,13 @@ import java.util.List;
  * Spring 默认忽略未知字段，两者可共存。
  */
 @ConfigurationProperties(prefix = "wallora.ingest")
-public record DeclarativeSources(List<SiteProfile> sites, List<ApiProfile> apis) {
+public record DeclarativeSources(List<SiteProfile> sites, List<ApiProfile> apis,
+                                 List<String> presetDirs) {
 
     public DeclarativeSources {
         sites = sites == null ? List.of() : List.copyOf(sites);
         apis = apis == null ? List.of() : List.copyOf(apis);
+        presetDirs = presetDirs == null ? List.of()
+                : presetDirs.stream().filter(d -> d != null && !d.isBlank()).map(String::trim).toList();
     }
 }

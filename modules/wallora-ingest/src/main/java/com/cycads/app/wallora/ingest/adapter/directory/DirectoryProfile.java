@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.adapter.directory;
 
+import com.cycads.app.wallora.ingest.error.IngestException;
 import com.cycads.app.wallora.ingest.support.SourceKeys;
 import com.cycads.app.wallora.ingest.model.SyncPolicy;
 
@@ -56,10 +57,10 @@ public record DirectoryProfile(
 
     public DirectoryProfile {
         if (!SourceKeys.isValid(name)) {
-            throw new IllegalArgumentException("目录源 name 不合法（小写字母/数字/-/_，2-63 位）: " + name);
+            throw IngestException.illegalArgument("目录源 name 不合法（小写字母/数字/-/_，2-63 位）: " + name);
         }
         if (path == null || path.isBlank()) {
-            throw new IllegalArgumentException("目录源 " + name + " 缺少 path（服务器上的扫描目录）");
+            throw IngestException.illegalArgument("目录源 " + name + " 缺少 path（服务器上的扫描目录）");
         }
         displayName = (displayName == null || displayName.isBlank()) ? name : displayName.trim();
         path = path.trim();
@@ -112,12 +113,12 @@ public record DirectoryProfile(
                 ext = ext.substring(1);
             }
             if (!SUPPORTED_EXTENSIONS.contains(ext)) {
-                throw new IllegalArgumentException("extensions 仅支持 jpg/jpeg/png/gif: " + item);
+                throw IngestException.illegalArgument("extensions 仅支持 jpg/jpeg/png/gif: " + item);
             }
             out.add(ext);
         }
         if (out.isEmpty()) {
-            throw new IllegalArgumentException("extensions 不可为空");
+            throw IngestException.illegalArgument("extensions 不可为空");
         }
         return new ArrayList<>(out);
     }

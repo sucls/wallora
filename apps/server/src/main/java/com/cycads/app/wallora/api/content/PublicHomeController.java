@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 公开首页接口（C 端，无需登录）：首页主视觉图片。
@@ -25,6 +26,7 @@ public class PublicHomeController {
 
     private final HomeHeroService homeHeroService;
     private final StorageService storageService;
+    private final ImageAssetUrls imageAssetUrls;
 
     public record ImageCardView(
             Long id,
@@ -35,19 +37,24 @@ public class PublicHomeController {
             Double ratio,
             String dominantColor,
             Long categoryId,
-            String imageUrl
+            String imageUrl,
+            String thumbUrl,
+            String blurDataUrl
     ) {
     }
 
     @GetMapping
     public ApiResponse<List<ImageCardView>> hero() {
-        List<ImageCardView> items = homeHeroService.publicHero().stream()
-                .map(this::toCardView)
+        List<HomeHeroService.HomeHeroItem> heroes = homeHeroService.publicHero();
+        Map<Long, ImageAssetUrls.Assets> assets = imageAssetUrls.forImages(
+                heroes.stream().map(HomeHeroService.HomeHeroItem::id).toList());
+        List<ImageCardView> items = heroes.stream()
+                .map(item -> toCardView(item, assets.get(item.id())))
                 .toList();
         return ApiResponse.ok(items);
     }
 
-    private ImageCardView toCardView(HomeHeroService.HomeHeroItem item) {
+    private ImageCardView toCardView(HomeHeroService.HomeHeroItem item, ImageAssetUrls.Assets assets) {
         Integer width = item.width();
         Integer height = item.height();
         double ratio = (width == null || height == null || width == 0)
@@ -62,6 +69,8 @@ public class PublicHomeController {
                 Math.round(ratio * 10000d) / 10000d,
                 item.dominantColor(),
                 item.categoryId(),
-                storageService.signedUrl(item.originalKey(), IMAGE_URL_TTL_SECONDS));
+                storageService.signedUrl(item.originalKey(), IMAGE_URL_TTL_SECONDS),
+                assets == null ? null : assets.thumbUrl(),
+                assets == null ? null : assets.blurDataUrl());
     }
 }

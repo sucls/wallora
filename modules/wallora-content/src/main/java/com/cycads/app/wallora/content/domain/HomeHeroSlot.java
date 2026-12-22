@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -39,7 +40,7 @@ public class HomeHeroSlot {
     public static HomeHeroSlot create(Long imageId, int sortOrder) {
         Objects.requireNonNull(imageId, "imageId 不可为空");
         if (sortOrder < 0) {
-            throw new IllegalArgumentException("sortOrder 不可为负");
+            throw ContentException.illegalArgument("sortOrder 不可为负");
         }
         HomeHeroSlot slot = new HomeHeroSlot();
         slot.imageId = imageId;

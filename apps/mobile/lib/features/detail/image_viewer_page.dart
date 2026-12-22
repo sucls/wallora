@@ -60,8 +60,11 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
                     tag: detailImageHeroTag(detail.id),
                     child: RemoteImage(
                       url: detail.imageUrl,
+                      fallbackUrl: detail.thumbUrl,
+                      placeholderUrl: detail.thumbUrl,
                       fit: BoxFit.contain,
                       placeholderColor: colorValue == null ? null : Color(colorValue),
+                      blurDataUrl: detail.blurDataUrl,
                     ),
                   ),
                 ),

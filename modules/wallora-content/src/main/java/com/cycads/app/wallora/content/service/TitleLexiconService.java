@@ -1,9 +1,11 @@
 package com.cycads.app.wallora.content.service;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.content.domain.Category;
 import com.cycads.app.wallora.content.domain.Tag;
+import com.cycads.app.wallora.content.domain.TagType;
 import com.cycads.app.wallora.content.domain.TitleTerm;
 import com.cycads.app.wallora.content.domain.TitleTheme;
 import com.cycads.app.wallora.content.domain.TitleThemeAlias;
@@ -11,12 +13,14 @@ import com.cycads.app.wallora.content.domain.TitleThemeCategory;
 import com.cycads.app.wallora.content.domain.TitleThemeTag;
 import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.TagRepository;
+import com.cycads.app.wallora.content.query.TagTypeRepository;
 import com.cycads.app.wallora.content.query.TitleTermRepository;
 import com.cycads.app.wallora.content.query.TitleThemeAliasRepository;
 import com.cycads.app.wallora.content.query.TitleThemeCategoryRepository;
 import com.cycads.app.wallora.content.query.TitleThemeRepository;
 import com.cycads.app.wallora.content.query.TitleThemeTagRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +44,7 @@ import java.util.stream.Collectors;
  *
  * <p>任何写操作后调用 {@link #invalidate()} 使缓存失效，下次取名时按新词库重建。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TitleLexiconService {
@@ -57,6 +62,7 @@ public class TitleLexiconService {
     private final TitleThemeTagRepository themeTagRepository;
     private final CategoryRepository categoryRepository;
     private final TagRepository tagRepository;
+    private final TagTypeRepository tagTypeRepository;
 
     private volatile TitleLexicon cached;
 
@@ -105,6 +111,7 @@ public class TitleLexiconService {
     /** 词库发生任何变更后调用：下次取名按最新数据重建。 */
     public void invalidate() {
         cached = null;
+        log.trace("命名词库缓存已失效");
     }
 
     private TitleLexicon loadLexicon() {
@@ -147,6 +154,9 @@ public class TitleLexiconService {
                 keys.sort(Comparator.comparingInt(k -> themeOrder.getOrDefault(k, Integer.MAX_VALUE))));
         Map<Long, String> tagTypeById = tagRepository.findAll().stream()
                 .collect(Collectors.toMap(Tag::getId, Tag::getType, (a, b) -> a));
+        // 类型权重来自可维护的标签类型字典（管理端可调整）；未配置的类型按 1 分计
+        Map<String, Integer> typeWeights = tagTypeRepository.findAll().stream()
+                .collect(Collectors.toMap(TagType::getCode, TagType::getWeight, (a, b) -> a));
         Map<String, Map<Long, Integer>> themeTagWeights = new LinkedHashMap<>();
         for (TitleThemeTag themeTag : themeTagRepository.findAll()) {
             String type = tagTypeById.get(themeTag.getTagId());
@@ -154,22 +164,9 @@ public class TitleLexiconService {
                 continue;
             }
             themeTagWeights.computeIfAbsent(themeTag.getThemeKey(), k -> new LinkedHashMap<>())
-                    .put(themeTag.getTagId(), tagWeight(type));
+                    .put(themeTag.getTagId(), typeWeights.getOrDefault(type, 1));
         }
         return new TitleLexicon(themeList, aliasMap, DEFAULT_THEME_KEY, categoryThemes, themeTagWeights);
-    }
-
-    /** 标签匹配权重：风格/主体最能代表主题，地点次之，颜色最弱。 */
-    static int tagWeight(String tagType) {
-        if (tagType == null) {
-            return 1;
-        }
-        return switch (tagType) {
-            case "style", "subject" -> 3;
-            case "place" -> 2;
-            case "color" -> 1;
-            default -> 1;
-        };
     }
 
     private static List<String> termsOf(List<TitleTerm> terms, String kind) {
@@ -206,7 +203,7 @@ public class TitleLexiconService {
         TitleTheme theme;
         try {
             theme = TitleTheme.create(themeKey, name, standalonePercent, enabled, sort);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         if (themeRepository.existsById(theme.getThemeKey())) {
@@ -214,6 +211,7 @@ public class TitleLexiconService {
         }
         TitleTheme saved = themeRepository.save(theme);
         invalidate();
+        log.info("新增命名主题: themeKey={} name={}", saved.getThemeKey(), saved.getName());
         return toThemeView(saved, List.of(), List.of(), List.of(), Map.of(), List.of(), Map.of());
     }
 
@@ -224,11 +222,12 @@ public class TitleLexiconService {
                 .orElseThrow(() -> notFound("命名主题不存在: " + key));
         try {
             theme.update(name, standalonePercent, enabled);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         TitleTheme saved = themeRepository.save(theme);
         invalidate();
+        log.info("修改命名主题: themeKey={} enabled={}", saved.getThemeKey(), saved.isEnabled());
         return themeView(saved.getThemeKey());
     }
 
@@ -260,7 +259,7 @@ public class TitleLexiconService {
         TitleTerm entity;
         try {
             entity = TitleTerm.create(key, kind, term);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         if (termRepository.existsByThemeKeyAndKindAndTerm(entity.getThemeKey(), entity.getKind(), entity.getTerm())) {
@@ -268,6 +267,7 @@ public class TitleLexiconService {
         }
         TitleTerm saved = termRepository.save(entity);
         invalidate();
+        log.info("新增命名词条: id={} themeKey={} kind={}", saved.getId(), saved.getThemeKey(), saved.getKind());
         return toTermView(saved);
     }
 
@@ -283,11 +283,12 @@ public class TitleLexiconService {
         }
         try {
             entity.update(term, enabled);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         TitleTerm saved = termRepository.save(entity);
         invalidate();
+        log.info("修改命名词条: id={} themeKey={} enabled={}", saved.getId(), saved.getThemeKey(), saved.isEnabled());
         return toTermView(saved);
     }
 
@@ -297,6 +298,7 @@ public class TitleLexiconService {
                 .orElseThrow(() -> notFound("词条不存在: " + id));
         termRepository.delete(entity);
         invalidate();
+        log.info("删除命名词条: id={} themeKey={}", entity.getId(), entity.getThemeKey());
     }
 
     // ── 管理端：别名 ──────────────────────────────────────────────────────────
@@ -310,7 +312,7 @@ public class TitleLexiconService {
         TitleThemeAlias entity;
         try {
             entity = TitleThemeAlias.create(key, alias);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         if (aliasRepository.existsByAlias(entity.getAlias())) {
@@ -318,6 +320,7 @@ public class TitleLexiconService {
         }
         TitleThemeAlias saved = aliasRepository.save(entity);
         invalidate();
+        log.info("新增命名主题别名: id={} themeKey={}", saved.getId(), saved.getThemeKey());
         return new AliasView(saved.getId(), saved.getAlias(), saved.getThemeKey());
     }
 
@@ -327,6 +330,7 @@ public class TitleLexiconService {
                 .orElseThrow(() -> notFound("别名不存在: " + id));
         aliasRepository.delete(entity);
         invalidate();
+        log.info("删除命名主题别名: id={} themeKey={}", entity.getId(), entity.getThemeKey());
     }
 
     // ── 管理端：匹配规则（关联分类 / 关联标签） ────────────────────────────────
@@ -364,6 +368,7 @@ public class TitleLexiconService {
             themeCategoryRepository.saveAll(added);
         }
         invalidate();
+        log.info("替换主题关联分类: themeKey={} 分类数={}", key, ids.size());
         return themeView(key);
     }
 
@@ -400,6 +405,7 @@ public class TitleLexiconService {
             themeTagRepository.saveAll(added);
         }
         invalidate();
+        log.info("替换主题关联标签: themeKey={} 标签数={}", key, ids.size());
         return themeView(key);
     }
 
@@ -430,6 +436,7 @@ public class TitleLexiconService {
             }
             exclude = idea.title();
         }
+        log.trace("命名预览: themeKey={} 请求数={} 实际生成={}", key, size, unique.size());
         return List.copyOf(unique.values());
     }
 
@@ -525,10 +532,10 @@ public class TitleLexiconService {
     }
 
     private static BusinessException bad(String message) {
-        return new BusinessException(ErrorCode.BAD_REQUEST, message);
+        return ContentException.badRequest(message);
     }
 
     private static BusinessException notFound(String message) {
-        return new BusinessException(ErrorCode.NOT_FOUND, message);
+        return ContentException.notFound(message);
     }
 }

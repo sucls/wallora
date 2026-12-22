@@ -38,7 +38,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  T["触发：IngestScheduler 定时轮询（仅启用 sync 的声明式图源）<br/>或管理端 POST /api/admin/ingest/runs"] --> B["创建 ingest_batches 批次记录"]
+  T["触发：IngestScheduler 定时轮询（仅启用 sync 的声明式图源，默认 5 分钟）<br/>或管理端 POST /api/admin/ingest/runs"] --> B["创建 ingest_batches 批次记录<br/>（定时扫描无新增时不建批次）"]
   B --> DEF["解析图源定义<br/>库内 sources.config 优先，其次 YAML / 内置 Bean"]
   DEF --> KIND{"适配器类型"}
   KIND -->|api| A1["Cleveland / NASA / The Met<br/>或声明式 ApiProfile"]

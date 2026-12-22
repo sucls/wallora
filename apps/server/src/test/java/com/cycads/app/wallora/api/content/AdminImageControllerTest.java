@@ -58,7 +58,7 @@ class AdminImageControllerTest {
     @Test
     void batchDeletePassesDeleteAction() throws Exception {
         when(adminImageService.batch(eq(7L), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new AdminImageService.BatchOutcome(2, 0, List.of()));
+                .thenReturn(new AdminImageService.BatchOutcome(2, 0, List.of(), List.of()));
 
         mvc.perform(post("/api/admin/images/batch")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -331,7 +331,8 @@ class _CategoryVisual {
 }
 
 const Map<String, _CategoryVisual> _visuals = {
-  'illustration-anime': _CategoryVisual([Color(0xFFFF7EB6), Color(0xFF7C3AED)], Icons.auto_awesome_rounded),
+  'anime-culture': _CategoryVisual([Color(0xFFFF5FA2), Color(0xFF7C3AED)], Icons.auto_awesome_rounded),
+  'illustration-anime': _CategoryVisual([Color(0xFFFF8A65), Color(0xFFEC4899)], Icons.brush_rounded),
   '3d-concept': _CategoryVisual([Color(0xFF22D3EE), Color(0xFF2563EB)], Icons.view_in_ar_rounded),
   'modern-featured': _CategoryVisual([Color(0xFFFB923C), Color(0xFFF43F5E)], Icons.workspace_premium_rounded),
   'nature-landscape': _CategoryVisual([Color(0xFF34D399), Color(0xFF0D9488)], Icons.landscape_rounded),
@@ -344,6 +345,12 @@ const Map<String, _CategoryVisual> _visuals = {
 
 const Map<String, IconData> _childIcons = {
   'anime': Icons.auto_awesome_rounded,
+  'cosplay': Icons.theater_comedy_rounded,
+  'lolita': Icons.checkroom_rounded,
+  'bishoujo': Icons.face_retouching_natural_rounded,
+  'jk-uniform': Icons.school_rounded,
+  'hanfu': Icons.dry_cleaning_rounded,
+  'game-cg': Icons.sports_esports_rounded,
   'cute': Icons.emoji_emotions_rounded,
   'pixel': Icons.grid_view_rounded,
   'chinese-style': Icons.brush_rounded,

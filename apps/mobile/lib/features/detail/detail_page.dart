@@ -351,9 +351,11 @@ class _DetailPageState extends State<DetailPage> {
                         tag: detailImageHeroTag(detail.id),
                         child: RemoteImage(
                           url: detail.imageUrl,
+                          fallbackUrl: detail.thumbUrl,
+                          placeholderUrl: detail.thumbUrl,
                           fit: BoxFit.contain,
-                          cacheWidth: 1080,
                           placeholderColor: colorValue == null ? null : Color(colorValue),
+                          blurDataUrl: detail.blurDataUrl,
                         ),
                       ),
                     ),

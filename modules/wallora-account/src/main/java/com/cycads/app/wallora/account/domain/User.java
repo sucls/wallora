@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.account.domain;
 
+import com.cycads.app.wallora.account.error.AccountException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -112,7 +113,7 @@ public class User {
     public void changeRole(String role) {
         String value = role == null ? "" : role.trim();
         if (!value.matches("[a-z][a-z0-9_-]{1,31}")) {
-            throw new IllegalArgumentException("角色编码不合法: " + role);
+            throw AccountException.illegalArgument("角色编码不合法: " + role);
         }
         this.role = value;
     }
@@ -121,10 +122,10 @@ public class User {
     public void changeNickname(String nickname) {
         String value = nickname == null ? "" : nickname.trim();
         if (value.isEmpty()) {
-            throw new IllegalArgumentException("昵称不可为空");
+            throw AccountException.illegalArgument("昵称不可为空");
         }
         if (value.length() > 64) {
-            throw new IllegalArgumentException("昵称不能超过 64 个字符");
+            throw AccountException.illegalArgument("昵称不能超过 64 个字符");
         }
         this.nickname = value;
     }

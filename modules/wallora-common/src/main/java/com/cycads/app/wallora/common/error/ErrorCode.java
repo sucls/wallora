@@ -21,10 +21,19 @@ public enum ErrorCode {
     /** 内容与权益 42xxx */
     VARIANT_UNAVAILABLE(42001, 403, "当前等级不支持该分辨率"),
     CONTENT_NOT_PUBLISHED(42002, 404, "内容未上架"),
+    CONTENT_BAD_REQUEST(42200, 400, "内容参数不合法"),
 
     /** 采集 43xxx */
     INGEST_SOURCE_DISABLED(43001, 409, "图源已停用"),
-    INGEST_ADAPTER_FAILED(43002, 502, "采集失败");
+    INGEST_ADAPTER_FAILED(43002, 502, "采集失败"),
+    INGEST_BAD_REQUEST(43200, 400, "采集参数或配置不合法"),
+
+    /** 账号 44xxx */
+    ACCOUNT_BAD_REQUEST(44200, 400, "账号参数不合法"),
+
+    /** 存储 45xxx */
+    STORAGE_BAD_REQUEST(45200, 400, "存储参数不合法"),
+    STORAGE_IO_FAILED(45201, 500, "存储读写失败");
 
     private final int code;
     private final int httpStatus;

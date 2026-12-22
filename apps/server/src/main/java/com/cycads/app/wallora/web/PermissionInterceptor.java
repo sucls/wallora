@@ -8,6 +8,7 @@ import com.cycads.app.wallora.common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
@@ -27,6 +28,7 @@ import java.util.Set;
  *   <li>{@code /api/admin/**} 下未声明权限注解的接口默认拒绝（403），避免新增接口漏授权。</li>
  * </ul>
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class PermissionInterceptor implements HandlerInterceptor {
@@ -49,19 +51,28 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
         AuthPrincipal principal = AuthContext.current().orElse(null);
         if (principal == null) {
+            log.warn("管理接口缺少登录身份: {} {}", request.getMethod(), uri);
             write(response, ErrorCode.UNAUTHORIZED, ErrorCode.UNAUTHORIZED.message());
             return false;
         }
         if (required == null || required.value().length == 0) {
+            log.warn("管理接口未声明权限点，已默认拒绝: {} {} handler={}",
+                    request.getMethod(), uri, handlerMethod.getMethod().getName());
             write(response, ErrorCode.FORBIDDEN, "该管理接口未声明权限点，默认拒绝访问");
             return false;
         }
         Set<String> owned = rolePermissionService.permissionsForRole(principal.role());
         for (String permission : required.value()) {
             if (owned.contains(permission)) {
+                if (log.isTraceEnabled()) {
+                    log.trace("权限校验通过: {} {} userId={} role={} permission={}",
+                            request.getMethod(), uri, principal.userId(), principal.role(), permission);
+                }
                 return true;
             }
         }
+        log.warn("权限校验失败: {} {} userId={} role={} 需要={}",
+                request.getMethod(), uri, principal.userId(), principal.role(), String.join(" 或 ", required.value()));
         write(response, ErrorCode.FORBIDDEN, "缺少权限: " + String.join(" 或 ", required.value()));
         return false;
     }

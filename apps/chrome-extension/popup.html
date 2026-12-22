@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wallora 图片采集</title>
+    <link rel="stylesheet" href="popup.css?v=0.5.10" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <img class="brand-icon" src="icons/icon48.png" alt="" />
+        <div class="brand-text">
+          <h1>Wallora 图片采集</h1>
+          <p id="pageSummary" class="subtitle">正在扫描页面图片…</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="selectAll" class="pill" type="button" disabled>全选</button>
+        <button
+          id="toolsButton"
+          class="icon-button active"
+          type="button"
+          title="隐藏筛选栏"
+          aria-label="隐藏或显示筛选栏"
+          aria-pressed="true"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="4" y1="21" x2="4" y2="14"></line>
+            <line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line>
+            <line x1="20" y1="12" x2="20" y2="3"></line>
+            <line x1="1" y1="14" x2="7" y2="14"></line>
+            <line x1="9" y1="8" x2="15" y2="8"></line>
+            <line x1="17" y1="16" x2="23" y2="16"></line>
+          </svg>
+        </button>
+        <button
+          id="helpButton"
+          class="icon-button"
+          type="button"
+          title="功能说明"
+          aria-label="功能说明"
+          aria-expanded="false"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </button>
+        <button
+          id="settingsButton"
+          class="icon-button"
+          type="button"
+          title="设置"
+          aria-label="设置"
+          aria-expanded="false"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="3"></circle>
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+            ></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div
+      id="settingsPopover"
+      class="popover"
+      role="dialog"
+      aria-label="连接设置"
+      hidden
+    >
+      <label class="field">
+        <span>Wallora 服务地址</span>
+        <input
+          id="serverUrl"
+          type="url"
+          placeholder="http://localhost:17080"
+          autocomplete="off"
+        />
+      </label>
+      <label class="field">
+        <span>管理员访问令牌（Bearer Token）</span>
+        <input
+          id="token"
+          type="password"
+          placeholder="粘贴管理员登录后的 accessToken"
+          autocomplete="off"
+        />
+      </label>
+      <label class="field">
+        <span>面板显示方式（下次点击扩展图标生效）</span>
+        <select id="panelMode">
+          <option value="sidepanel">侧边栏（默认，跟随标签页切换）</option>
+          <option value="popup">浮动面板（独立弹窗，不随标签页切换）</option>
+        </select>
+      </label>
+      <div class="popover-actions">
+        <button id="saveSettings" type="button" class="primary small">
+          保存设置
+        </button>
+        <span class="hint">保存后自动写入浏览器扩展存储</span>
+      </div>
+    </div>
+
+    <div
+      id="helpPopover"
+      class="popover help-popover"
+      role="dialog"
+      aria-label="功能说明"
+      hidden
+    >
+      <h2 class="help-title">功能说明</h2>
+      <dl class="help-list">
+        <dt>重扫</dt>
+        <dd>
+          从页面顶部重新扫描当前页：自动按视口分段滚动触发懒加载，最长约 15 秒 /
+          300 段、最多 800 张；同页保留仍然存在的勾选。
+        </dd>
+        <dt>继续</dt>
+        <dd>
+          仅当页面过长没扫到底时出现，从上次扫描停下的位置接着向下扫；保留已有列表与勾选，完成后自动隐藏。
+        </dd>
+        <dt>从此处扫</dt>
+        <dd>
+          先手动把网页滚到目标位置，再点它从当前滚动位置向下扫描并合并进列表（保留已有列表与勾选）；适合无限滚动页面刷新后接着采集。若想从全新的空列表开始，先点「清除结果」再滚到目标位置点它。
+        </dd>
+        <dt>清除筛选</dt>
+        <dd>
+          位于筛选药丸旁：清除尺寸 / 类型 /
+          网址筛选并恢复默认方形布局，不改变扫描结果与已勾选图片。
+        </dd>
+        <dt>清除结果</dt>
+        <dd>
+          位于扫描操作区：清空当前扫描列表、截断状态与勾选（不影响网页和已推送的图片）；之后可手动滚动页面并点「从此处扫」重新开始。
+        </dd>
+        <dt>筛选与布局</dt>
+        <dd>
+          尺寸（小 / 中 / 大 / 至少 + 自定义宽高，自动记忆）、类型、布局（方形
+          1:1 / 宽图 16:10 / 竖图 3:4 / 列表）与网址关键词 / 正则 / 排除规则。
+        </dd>
+        <dt>推送与继续采集</dt>
+        <dd>
+          每次推送合并为一个请求（单批最多 200
+          张）；成功或重复项会自动取消勾选，失败项保持勾选可重试，可在同一列表继续勾选下一批。
+        </dd>
+        <dt>取图方式</dt>
+        <dd>
+          优先在页面上下文抓取图片字节（适配登录墙 / 防盗链 /
+          SPA）；失败时只提交图片地址，由服务端带 Referer 下载。
+        </dd>
+        <dt>设置与面板</dt>
+        <dd>
+          点击右上角齿轮维护服务地址、令牌与面板显示方式（侧边栏 /
+          浮动面板）；布局、尺寸筛选和面板模式会自动保存。
+        </dd>
+      </dl>
+    </div>
+
+    <section id="filterBar" class="filter-bar" aria-label="图片筛选与布局">
+      <div class="filter-group" id="groupSize">
+        <button
+          id="sizePill"
+          class="filter-pill"
+          type="button"
+          aria-haspopup="true"
+          aria-expanded="false"
+        >
+          <span id="sizePillText">尺寸</span
+          ><span class="caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="sizeMenu" class="menu" hidden>
+          <label class="menu-item"
+            ><input type="radio" name="sizeMode" value="all" checked /><span
+              >全部</span
+            ></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="sizeMode" value="small" /><span>小</span
+            ><span class="menu-hint">≤ 200px</span></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="sizeMode" value="medium" /><span>中</span
+            ><span class="menu-hint">200–800px</span></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="sizeMode" value="large" /><span>大</span
+            ><span class="menu-hint">&gt; 800px</span></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="sizeMode" value="atleast" /><span
+              >至少…</span
+            ></label
+          >
+          <div id="atLeastRow" class="atleast-row" hidden>
+            <input
+              id="atLeastW"
+              type="number"
+              min="0"
+              step="10"
+              placeholder="宽 ≥"
+              aria-label="最小宽度"
+            />
+            <span>×</span>
+            <input
+              id="atLeastH"
+              type="number"
+              min="0"
+              step="10"
+              placeholder="高 ≥"
+              aria-label="最小高度"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-group" id="groupType">
+        <button
+          id="typePill"
+          class="filter-pill"
+          type="button"
+          aria-haspopup="true"
+          aria-expanded="false"
+        >
+          <span id="typePillText">类型</span
+          ><span class="caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="typeMenu" class="menu" hidden>
+          <label class="menu-item"
+            ><input type="radio" name="typeFilter" value="all" checked /><span
+              >全部</span
+            ></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="typeFilter" value="jpg" /><span
+              >JPEG</span
+            ></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="typeFilter" value="png" /><span
+              >PNG</span
+            ></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="typeFilter" value="gif" /><span
+              >GIF</span
+            ></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="typeFilter" value="webp" /><span
+              >WebP</span
+            ></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="typeFilter" value="bmp" /><span
+              >BMP</span
+            ></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="typeFilter" value="avif" /><span
+              >AVIF</span
+            ></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="typeFilter" value="svg" /><span
+              >SVG</span
+            ></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="typeFilter" value="other" /><span
+              >其他</span
+            ></label
+          >
+        </div>
+      </div>
+
+      <div class="filter-group" id="groupLayout">
+        <button
+          id="layoutPill"
+          class="filter-pill"
+          type="button"
+          aria-haspopup="true"
+          aria-expanded="false"
+        >
+          <span id="layoutPillText">布局 · 方形</span
+          ><span class="caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="layoutMenu" class="menu" hidden>
+          <label class="menu-item"
+            ><input type="radio" name="layout" value="square" checked /><span
+              >方形</span
+            ><span class="menu-hint">1:1 方形缩略图</span></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="layout" value="wide" /><span>宽图</span
+            ><span class="menu-hint">16:10 横向大图</span></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="layout" value="tall" /><span>竖图</span
+            ><span class="menu-hint">3:4 竖版卡片</span></label
+          >
+          <label class="menu-item"
+            ><input type="radio" name="layout" value="list" /><span>列表</span
+            ><span class="menu-hint">单列大图</span></label
+          >
+        </div>
+      </div>
+
+      <div class="filter-group" id="groupUrl">
+        <button
+          id="urlPill"
+          class="filter-pill"
+          type="button"
+          aria-haspopup="true"
+          aria-expanded="false"
+        >
+          <span id="urlPillText">网址</span
+          ><span class="caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="urlMenu" class="menu align-right wide-menu" hidden>
+          <input
+            id="ruleFilter"
+            type="search"
+            autocomplete="off"
+            placeholder="关键词或正则，如 qpic|\.jpg$；空格分隔，-gif 排除"
+          />
+          <p class="menu-note">
+            多个包含项为「或」；以
+            <code>-</code> 开头表示排除；非法正则按普通文字匹配。
+          </p>
+        </div>
+      </div>
+
+      <button
+        id="clearFiltersBtn"
+        class="filter-clear"
+        type="button"
+        title="清除尺寸 / 类型 / 布局 / 网址筛选，恢复默认方形布局"
+      >
+        清除筛选
+      </button>
+
+      <div class="bar-actions">
+        <button
+          id="rescanBtn"
+          class="mini-action"
+          type="button"
+          title="从页面顶部重新扫描当前页面"
+        >
+          重扫
+        </button>
+        <button
+          id="continueScanBtn"
+          class="mini-action"
+          type="button"
+          title="从上次扫描停下的位置继续向下扫描"
+          hidden
+        >
+          继续
+        </button>
+        <button
+          id="scanHereBtn"
+          class="mini-action"
+          type="button"
+          title="从页面当前滚动位置向下扫描并合并到列表（适合无限滚动页面刷新后手动滚回原位置接着采集）"
+        >
+          从此处扫
+        </button>
+        <button
+          id="clearResultsBtn"
+          class="mini-action"
+          type="button"
+          title="清除当前扫描列表与勾选（不影响网页和已推送的图片）"
+        >
+          清除结果
+        </button>
+      </div>
+    </section>
+
+    <main id="imageGrid" class="grid layout-square" aria-live="polite"></main>
+
+    <footer class="app-footer">
+      <div id="result" class="result" role="status"></div>
+      <button id="saveLocal" type="button" class="secondary" disabled>
+        保存到本地（0）
+      </button>
+      <button id="pushSelected" type="button" class="primary" disabled>
+        推送到 Wallora（0）
+      </button>
+    </footer>
+
+    <script src="shared.js?v=0.5.10"></script>
+    <script src="popup.js?v=0.5.10"></script>
+  </body>
+</html>

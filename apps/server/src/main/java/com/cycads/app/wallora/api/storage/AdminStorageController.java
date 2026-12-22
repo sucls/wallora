@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.api.storage;
 
+import com.cycads.app.wallora.storage.error.StorageException;
 import com.cycads.app.wallora.account.security.RequirePermission;
 import com.cycads.app.wallora.common.api.ApiResponse;
 import com.cycads.app.wallora.common.error.BusinessException;
@@ -70,9 +71,9 @@ public class AdminStorageController {
         try {
             return ApiResponse.ok(storageSyncService.syncToS3(overwrite));
         } catch (IllegalStateException | IllegalArgumentException e) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, e.getMessage());
+            throw StorageException.badRequest(e.getMessage());
         } catch (RuntimeException e) {
-            throw new BusinessException(ErrorCode.INTERNAL, "同步失败：" + e.getMessage());
+            throw StorageException.internal("同步失败：{}", e.getMessage());
         }
     }
 }

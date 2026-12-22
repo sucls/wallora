@@ -1,7 +1,9 @@
 package com.cycads.app.wallora.storage.local;
 
+import com.cycads.app.wallora.storage.error.StorageException;
 import com.cycads.app.wallora.storage.StorageProperties;
 import com.cycads.app.wallora.storage.StorageService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
@@ -22,6 +24,7 @@ import java.util.HexFormat;
  * <p>与 OSS 实现的语义对齐点：对外一律返回「有时效的可访问地址」，客户端不感知差异。
  * 注意本地签名只防 URL 外泄后被长期盗用，不防同机直连——真正的防盗链要等 OSS + CDN（方案 7.7）。
  */
+@Slf4j
 @Service
 public class LocalStorageService implements StorageService {
 
@@ -41,8 +44,10 @@ public class LocalStorageService implements StorageService {
             Path target = resolve(key);
             Files.createDirectories(target.getParent());
             Files.write(target, bytes);
+            log.trace("本地存储写入: key={} bytes={} contentType={}", key, bytes.length, contentType);
             return key;
         } catch (IOException e) {
+            log.error("本地存储写入失败: key={} bytes={}", key, bytes.length, e);
             throw new UncheckedIOException("写入本地存储失败: " + key, e);
         }
     }
@@ -61,8 +66,10 @@ public class LocalStorageService implements StorageService {
     @Override
     public void delete(String key) {
         try {
-            Files.deleteIfExists(resolve(key));
+            boolean deleted = Files.deleteIfExists(resolve(key));
+            log.trace("本地存储删除: key={} existed={}", key, deleted);
         } catch (IOException e) {
+            log.error("本地存储删除失败: key={}", key, e);
             throw new UncheckedIOException("删除本地文件失败: " + key, e);
         }
     }
@@ -85,8 +92,11 @@ public class LocalStorageService implements StorageService {
     @Override
     public byte[] read(String key) {
         try {
-            return Files.readAllBytes(resolve(key));
+            byte[] bytes = Files.readAllBytes(resolve(key));
+            log.trace("本地存储读取: key={} bytes={}", key, bytes.length);
+            return bytes;
         } catch (IOException e) {
+            log.error("本地存储读取失败: key={}", key, e);
             throw new UncheckedIOException("读取本地文件失败: " + key, e);
         }
     }
@@ -116,7 +126,8 @@ public class LocalStorageService implements StorageService {
     private Path resolve(String key) {
         Path target = root.resolve(key).normalize();
         if (!target.startsWith(root)) {
-            throw new IllegalArgumentException("非法 key，越出存储根目录: " + key);
+            log.warn("拒绝非法存储 key（越出存储根目录）: key={}", key);
+            throw StorageException.illegalArgument("非法 key，越出存储根目录: " + key);
         }
         return target;
     }

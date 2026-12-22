@@ -28,7 +28,7 @@ class IngestCheckConfigServiceTest {
 
     @BeforeEach
     void setUp() {
-        IngestProperties properties = new IngestProperties(1200, 0.85, 0, 20971520);
+        IngestProperties properties = new IngestProperties(1200, 0.85, 0, 20971520, false, 0, 0, 0);
         IngestCheckRegistry registry = new IngestCheckRegistry(List.of(
                 new RightsPresentCheck(),
                 new DimensionsValidCheck(),

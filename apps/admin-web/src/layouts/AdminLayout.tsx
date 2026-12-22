@@ -31,7 +31,7 @@ const ROUTE_META: Record<string, { group?: string; title: string }> = {
   '/content/categories': { group: '内容管理', title: '分类管理' },
   '/content/tags': { group: '内容管理', title: '标签管理' },
   '/content/title-lexicon': { group: '内容管理', title: '命名词库' },
-  '/content/home-hero': { group: '内容管理', title: '首页主视觉' },
+  '/content/home-hero': { group: '内容管理', title: '首屏精选' },
   '/ingest/sources': { group: '采集中心', title: '图源管理' },
   '/ingest/batches': { group: '采集中心', title: '采集任务' },
   '/ingest/checks': { group: '采集中心', title: '校验组件' },
@@ -73,7 +73,7 @@ const MENU_DEFS: Array<MenuLeaf | MenuGroupDef> = [
       {
         key: '/content/home-hero',
         icon: <HomeOutlined />,
-        label: '首页主视觉',
+        label: '首屏精选',
         permission: ['home:manage'],
       },
     ],

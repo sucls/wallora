@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.api.system;
 
+import com.cycads.app.wallora.pipeline.error.PipelineException;
 import com.cycads.app.wallora.common.api.ApiResponse;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.common.error.BusinessException;
@@ -37,6 +38,6 @@ public class SystemController {
     /** 错误码链路自检：应返回 code=43002。 */
     @GetMapping("/ping/error")
     public ApiResponse<Void> errorSample() {
-        throw new BusinessException(ErrorCode.INGEST_ADAPTER_FAILED, "示例异常");
+        throw PipelineException.adapterFailed("示例异常");
     }
 }

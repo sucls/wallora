@@ -2,7 +2,10 @@ package com.cycads.app.wallora.ingest.model;
 
 import lombok.Builder;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 规范化条目：所有适配器的唯一输出契约。
@@ -25,6 +28,8 @@ import java.util.List;
  * @param provenance    溯源信息（生成型必填 model / prompt / seed / attempt_count）
  * @param tags          标签线索：{@code "type:name"}（type ∈ style/subject/color/place），
  *                      未带类型前缀按 subject；由管道统一入库，适配器可为空
+ * @param originalUrl   原图下载地址（来源侧 URL，可为空；目录源无此字段）
+ * @param extra         来源侧扩展属性（任意键值，映射时并入 {@code provenance.remote}）
  */
 @Builder
 public record NormalizedItem(
@@ -41,12 +46,17 @@ public record NormalizedItem(
         RightsFlags rightsFlags,
         String categoryHint,
         String provenance,
-        List<String> tags
+        List<String> tags,
+        String originalUrl,
+        Map<String, Object> extra
 ) {
     public NormalizedItem {
         mediaType = (mediaType == null || mediaType.isBlank()) ? "image" : mediaType;
         tags = tags == null ? List.of()
                 : tags.stream().filter(t -> t != null && !t.isBlank()).toList();
+        originalUrl = (originalUrl == null || originalUrl.isBlank()) ? null : originalUrl.trim();
+        extra = extra == null || extra.isEmpty()
+                ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(extra));
     }
 
     /** 长边像素，用于分辨率门槛判断。 */

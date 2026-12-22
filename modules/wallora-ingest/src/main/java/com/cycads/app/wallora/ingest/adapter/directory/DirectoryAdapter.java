@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.ingest.adapter.directory;
 
+import com.cycads.app.wallora.ingest.error.IngestException;
 import com.cycads.app.wallora.ingest.spi.AdapterType;
 import com.cycads.app.wallora.ingest.model.Candidate;
 import com.cycads.app.wallora.ingest.model.DiscoverRequest;
@@ -9,6 +10,7 @@ import com.cycads.app.wallora.ingest.model.NormalizedItem;
 import com.cycads.app.wallora.ingest.model.RightsFlags;
 import com.cycads.app.wallora.ingest.model.SyncPolicy;
 import com.cycads.app.wallora.ingest.support.ImageDimensions;
+import lombok.extern.slf4j.Slf4j;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -45,6 +47,7 @@ import java.util.stream.Stream;
  *       标题兜底为去扩展名的文件名。</li>
  * </ul>
  */
+@Slf4j
 public class DirectoryAdapter implements IngestAdapter {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -87,7 +90,7 @@ public class DirectoryAdapter implements IngestAdapter {
     /** 保存配置 / 加载库配置时调用：目录必须存在可读，manifest.json 若存在必须可解析。 */
     public DirectoryAdapter validate() {
         if (!Files.isDirectory(root) || !Files.isReadable(root)) {
-            throw new IllegalArgumentException("扫描目录不存在或不可读: " + root);
+            throw IngestException.illegalArgument("扫描目录不存在或不可读: " + root);
         }
         loadManifest();
         return this;
@@ -99,6 +102,8 @@ public class DirectoryAdapter implements IngestAdapter {
         Map<String, ManifestEntry> manifest = loadManifest();
         List<Path> files = listImageFiles();
         String query = request == null || request.query() == null ? "" : request.query().trim().toLowerCase(Locale.ROOT);
+        log.trace("目录扫描开始: source={} root={} 文件数={} 清单条目={} hasQuery={}",
+                profile.name(), root, files.size(), manifest.size(), !query.isEmpty());
         List<Candidate> out = new ArrayList<>();
         for (Path file : files) {
             if (out.size() >= profile.maxScan()) {
@@ -112,6 +117,8 @@ public class DirectoryAdapter implements IngestAdapter {
             }
             out.add(new Candidate(externalId(relative), file.toString(), hints(relative, file, title, entry)));
         }
+        log.trace("目录扫描完成: source={} root={} 文件数={} 命中候选={} maxScan={}",
+                profile.name(), root, files.size(), out.size(), profile.maxScan());
         return out;
     }
 
@@ -124,8 +131,10 @@ public class DirectoryAdapter implements IngestAdapter {
         }
         try {
             byte[] bytes = Files.readAllBytes(file);
+            log.trace("目录文件读取: source={} relative={} bytes={}", profile.name(), relative, bytes.length);
             return new FetchedAsset(bytes, contentType(file), relative);
         } catch (IOException e) {
+            log.error("目录文件读取失败: source={} relative={}", profile.name(), relative, e);
             throw new IllegalStateException("读取扫描文件失败: " + relative + " (" + e.getMessage() + ")", e);
         }
     }
@@ -280,9 +289,11 @@ public class DirectoryAdapter implements IngestAdapter {
                     out.put(normalizeRelative(entry.file()), entry);
                 }
             }
+            log.debug("目录清单加载完成: source={} 条目数={}", profile.name(), out.size());
             return out;
         } catch (IOException e) {
-            throw new IllegalArgumentException("manifest.json 解析失败（应为条目数组）: " + e.getMessage(), e);
+            log.warn("目录清单解析失败: source={} manifest={} 原因={}", profile.name(), manifest, e.getMessage());
+            throw IngestException.illegalArgument("manifest.json 解析失败（应为条目数组）: " + e.getMessage(), e);
         }
     }
 

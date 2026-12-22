@@ -1,9 +1,11 @@
 package com.cycads.app.wallora.content.service;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.content.domain.Category;
 import com.cycads.app.wallora.content.domain.Image;
+import com.cycads.app.wallora.content.domain.ImageStatus;
 import com.cycads.app.wallora.content.domain.ImageVisibility;
 import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.ImageRepository;
@@ -31,7 +33,7 @@ import java.util.Set;
  * 以及基于规则（标题关键词 + 主色 + 分类）的标签建议。
  *
  * <p>状态与可见性迁移一律经 {@link Image} 领域方法，服务只做参数校验与编排；
- * 公开可见性仍受权利位约束（不可分发素材无法设为公开）。
+ * 「公开 / 上架」不再因权利位或原状态阻断，违规风险通过批量结果 {@code warnings} 或前端提示告知操作者。
  * 标签推荐目前是确定性规则（可解释），后续可替换为 CLIP / 大模型，接口不变。
  */
 @Service
@@ -39,8 +41,8 @@ import java.util.Set;
 @Slf4j
 public class AdminImageService {
 
-    private static final int DEFAULT_PAGE_SIZE = 24;
-    private static final int MAX_PAGE_SIZE = 100;
+    private static final int DEFAULT_PAGE_SIZE = 48;
+    private static final int MAX_PAGE_SIZE = 200;
     private static final int MAX_SUGGESTIONS = 8;
     private static final int MAX_FAILURES = 20;
 
@@ -98,6 +100,8 @@ public class AdminImageService {
             String mediaType, int width, int height, double ratio, String dominantColor,
             String license, String licenseUrl, String source, String externalId, String sourcePage,
             OffsetDateTime fetchedAt, Map<String, Object> provenance, String originalKey,
+            String originalUrl, String contentType, Long fileSize, String sha256,
+            Map<String, Object> imageMeta,
             String status, String visibility, Map<String, Object> rightsFlags,
             BigDecimal qualityScore, OffsetDateTime reviewedAt, Long reviewedBy, String rejectReason,
             OffsetDateTime createdAt, List<ImageTagInfo> tags, List<TagSuggestion> suggestions) {
@@ -132,11 +136,18 @@ public class AdminImageService {
         List<AdminImageRowView> items = rows.stream()
                 .map(row -> toRowView(row, tagsByImage.getOrDefault(row.getId(), List.of())))
                 .toList();
+        if (log.isTraceEnabled()) {
+            log.trace("管理端图片分页查询: page={} size={} status={} visibility={} hasKeyword={} source={} "
+                            + "categoryId={} tagId={} untagged={} uncategorized={} total={}",
+                    page, size, status, visibility, q != null, source, filter.categoryId(), filter.tagId(),
+                    untagged, uncategorized, total);
+        }
         return new AdminImagePage(items, total, page, size);
     }
 
     @Transactional(readOnly = true)
     public AdminImageDetail detail(Long id) {
+        log.trace("管理端查看图片详情: imageId={}", id);
         return toDetail(requireImage(id));
     }
 
@@ -174,6 +185,7 @@ public class AdminImageService {
         applyStatusAction(image, actorId, command.statusAction(), command.reason());
         imageRepository.save(image);
         applyTagEdits(image.getId(), command.addTags(), command.removeTagIds());
+        log.info("管理端更新图片: imageId={} actorId={}", id, actorId);
         return toDetail(image);
     }
 
@@ -184,7 +196,7 @@ public class AdminImageService {
             List<String> tags, List<Long> tagIds, String reason) {
     }
 
-    public record BatchOutcome(int affected, int failed, List<String> failures) {
+    public record BatchOutcome(int affected, int failed, List<String> failures, List<String> warnings) {
     }
 
     @Transactional
@@ -196,6 +208,7 @@ public class AdminImageService {
         List<Long> ids = resolveBatchIds(command);
         int affected = 0;
         List<String> failures = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
         for (Long id : ids) {
             try {
                 Image image = requireImage(id);
@@ -204,6 +217,7 @@ public class AdminImageService {
                     affected++;
                     continue;
                 }
+                collectBatchWarnings(image, action, targetVisibility, warnings);
                 applyBatchAction(image, actorId, action, command, targetVisibility, targetCategoryId);
                 imageRepository.save(image);
                 applyBatchTags(image.getId(), action, command);
@@ -214,7 +228,47 @@ public class AdminImageService {
                 }
             }
         }
-        return new BatchOutcome(affected, ids.size() - affected, List.copyOf(failures));
+        log.info("管理端批量操作完成: action={} actorId={} requested={} affected={} failed={} warnings={}",
+                action, actorId, ids.size(), affected, ids.size() - affected, warnings.size());
+        if (!failures.isEmpty()) {
+            log.warn("管理端批量操作存在失败项: action={} failures={}", action, failures);
+        }
+        return new BatchOutcome(affected, ids.size() - affected, List.copyOf(failures), List.copyOf(warnings));
+    }
+
+    /** 公开 / 上架不再阻断，但把权利位与原状态风险收集为提示，返回给管理端展示。 */
+    private void collectBatchWarnings(Image image, String action, ImageVisibility targetVisibility,
+                                      List<String> warnings) {
+        if (warnings.size() >= MAX_FAILURES) {
+            return;
+        }
+        String prefix = "#" + image.getId() + " ";
+        if ("setvisibility".equals(action) && targetVisibility == ImageVisibility.PUBLIC
+                && !image.isDistributable()
+                && image.getVisibility() != ImageVisibility.PUBLIC) {
+            warnings.add(prefix + "权利位标记不支持对外分发，仍已设为公开，请确认版权风险");
+        }
+        if ("publish".equals(action)) {
+            if (image.getStatus() != ImageStatus.PENDING_REVIEW) {
+                warnings.add(prefix + "原状态为「" + statusLabel(image.getStatus()) + "」，已跳过待审直接上架");
+            }
+            if (!image.isDistributable()) {
+                warnings.add(prefix + "权利位标记不支持对外分发，仍已上架，请确认版权风险");
+            }
+            if (image.getVisibility() != ImageVisibility.PUBLIC) {
+                warnings.add(prefix + "原为私有，上架时已同步设为公开");
+            }
+        }
+    }
+
+    private static String statusLabel(ImageStatus status) {
+        return switch (status) {
+            case PENDING_REVIEW -> "待审";
+            case PUBLISHED -> "已上架";
+            case REJECTED -> "已驳回";
+            case DISABLED -> "已下架";
+            case PRIVATE -> "私有";
+        };
     }
 
     /** 物理删除单张图片：关联行由数据库外键级联清理，原图对象文件由接入层在事务提交后删除。 */
@@ -237,7 +291,7 @@ public class AdminImageService {
         if (command.title() != null) {
             try {
                 image.editTitle(command.title());
-            } catch (IllegalArgumentException e) {
+            } catch (IllegalArgumentException | BusinessException e) {
                 throw bad(e.getMessage());
             }
         }
@@ -381,7 +435,7 @@ public class AdminImageService {
 
     private Image requireImage(Long id) {
         return imageRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "图片不存在: " + id));
+                .orElseThrow(() -> ContentException.notFound("图片不存在: " + id));
     }
 
     private Long requireAssignableCategory(Long categoryId) {
@@ -469,6 +523,8 @@ public class AdminImageService {
                 image.getRatio().doubleValue(), image.getDominantColor(), image.getLicense(),
                 image.getLicenseUrl(), image.getSource(), image.getExternalId(), image.getSourcePage(),
                 image.getFetchedAt(), image.getProvenance(), image.getOriginalKey(),
+                image.getOriginalUrl(), image.getContentType(), image.getFileSize(),
+                image.getSha256(), image.getImageMeta(),
                 image.getStatus().name().toLowerCase(Locale.ROOT),
                 image.getVisibility().name().toLowerCase(Locale.ROOT),
                 image.getRightsFlags(), image.getQualityScore(), image.getReviewedAt(),
@@ -689,6 +745,6 @@ public class AdminImageService {
     }
 
     private static BusinessException bad(String message) {
-        return new BusinessException(ErrorCode.BAD_REQUEST, message);
+        return ContentException.badRequest(message);
     }
 }

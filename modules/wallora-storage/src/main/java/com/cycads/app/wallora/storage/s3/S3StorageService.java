@@ -3,9 +3,11 @@ package com.cycads.app.wallora.storage.s3;
 import com.cycads.app.wallora.storage.StorageProperties;
 import com.cycads.app.wallora.storage.StorageRuntime;
 import com.cycads.app.wallora.storage.StorageService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -23,6 +25,7 @@ import java.time.Duration;
  * {@link StorageRuntime} 的生效配置构建，并在管理端保存配置/切换模式后按版本号自动重建，
  * 无需重启进程。实际走哪个存储由 {@code StorageRouter} 按 provider 委派。
  */
+@Slf4j
 @Service
 public class S3StorageService implements StorageService {
 
@@ -62,6 +65,8 @@ public class S3StorageService implements StorageService {
             if (oldClient != null) {
                 oldClient.close();
             }
+            log.debug("S3 客户端已重建: version={} bucket={} endpoint={}",
+                    fresh.version(), fresh.properties().bucket(), fresh.properties().endpoint());
             return fresh;
         }
     }
@@ -75,6 +80,8 @@ public class S3StorageService implements StorageService {
                 .contentType(contentType)
                 .build();
         current.client().putObject(request, RequestBody.fromBytes(bytes));
+        log.trace("S3 对象写入: key={} bytes={} contentType={} bucket={}",
+                key, bytes.length, contentType, current.properties().bucket());
         return key;
     }
 
@@ -115,11 +122,23 @@ public class S3StorageService implements StorageService {
     }
 
     @Override
+    public byte[] read(String key) {
+        Bundle current = bundle();
+        byte[] bytes = current.client().getObjectAsBytes(GetObjectRequest.builder()
+                .bucket(current.properties().bucket())
+                .key(key)
+                .build()).asByteArray();
+        log.trace("S3 对象读取: key={} bytes={} bucket={}", key, bytes.length, current.properties().bucket());
+        return bytes;
+    }
+
+    @Override
     public void delete(String key) {
         Bundle current = bundle();
         current.client().deleteObject(request -> request
                 .bucket(current.properties().bucket())
                 .key(key));
+        log.trace("S3 对象删除: key={} bucket={}", key, current.properties().bucket());
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -75,18 +76,18 @@ public class Category {
     private void apply(String name, String slug, int sort, Long parentId, String searchKeyword) {
         String n = name == null ? "" : name.trim();
         if (n.isEmpty()) {
-            throw new IllegalArgumentException("分类名称不可为空");
+            throw ContentException.illegalArgument("分类名称不可为空");
         }
         if (n.length() > 64) {
-            throw new IllegalArgumentException("分类名称不能超过 64 个字符");
+            throw ContentException.illegalArgument("分类名称不能超过 64 个字符");
         }
         String s = slug == null ? "" : slug.trim().toLowerCase(Locale.ROOT);
         if (!SLUG.matcher(s).matches()) {
-            throw new IllegalArgumentException("分类 slug 仅支持小写字母/数字/-，2-63 位: " + slug);
+            throw ContentException.illegalArgument("分类 slug 仅支持小写字母/数字/-，2-63 位: " + slug);
         }
         String kw = searchKeyword == null ? "" : searchKeyword.trim();
         if (kw.length() > 128) {
-            throw new IllegalArgumentException("检索关键词不能超过 128 个字符");
+            throw ContentException.illegalArgument("检索关键词不能超过 128 个字符");
         }
         this.name = n;
         this.slug = s;

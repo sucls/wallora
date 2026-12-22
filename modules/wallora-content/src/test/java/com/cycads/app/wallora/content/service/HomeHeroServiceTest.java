@@ -18,6 +18,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -130,10 +131,34 @@ class HomeHeroServiceTest {
     }
 
     @Test
+    void publicHeroReturnsAllConfiguredItemsBeyondThreeInOrder() {
+        when(slotRepository.findAllByOrderBySortOrderAsc())
+                .thenReturn(List.of(
+                        HomeHeroSlot.create(1L, 0),
+                        HomeHeroSlot.create(2L, 1),
+                        HomeHeroSlot.create(3L, 2),
+                        HomeHeroSlot.create(4L, 3),
+                        HomeHeroSlot.create(5L, 4)));
+        for (long id = 1; id <= 5; id++) {
+            Image img = image(id, ImageStatus.PUBLISHED, ImageVisibility.PUBLIC);
+            when(imageRepository.findById(id)).thenReturn(Optional.of(img));
+        }
+
+        List<HomeHeroService.HomeHeroItem> items = service.publicHero();
+
+        // 配置了 5 张就返回 5 张（PC 端自行取前 3 张，APP 横向展示全部），不再截断到 3 张，也不触发补齐
+        assertThat(items).extracting(HomeHeroService.HomeHeroItem::id).containsExactly(1L, 2L, 3L, 4L, 5L);
+        verify(imageRepository, never()).findPageByKeyset(isNull(), isNull(), isNull(), eq(Long.MAX_VALUE), anyInt());
+    }
+
+    @Test
     void saveRejectsTooManyImages() {
-        assertThatThrownBy(() -> service.save(List.of(1L, 2L, 3L, 4L)))
+        List<Long> tooMany = java.util.stream.LongStream.rangeClosed(1, HomeHeroService.MAX_ITEMS + 1)
+                .boxed()
+                .toList();
+        assertThatThrownBy(() -> service.save(tooMany))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("最多配置 3 张");
+                .hasMessageContaining("最多配置 " + HomeHeroService.MAX_ITEMS + " 张");
         verify(slotRepository, never()).saveAll(anyList());
     }
 

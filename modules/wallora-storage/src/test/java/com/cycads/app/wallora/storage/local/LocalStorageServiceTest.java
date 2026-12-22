@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.storage.local;
 
+import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.storage.StorageProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,7 +57,7 @@ class LocalStorageServiceTest {
     @Test
     void pathTraversalIsBlocked() {
         assertThatThrownBy(() -> service.put("../evil.txt", new byte[]{1}, "text/plain"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("越出存储根目录");
     }
 

@@ -3,6 +3,7 @@ package com.cycads.app.wallora.account.service;
 import com.cycads.app.wallora.account.domain.Role;
 import com.cycads.app.wallora.account.query.RoleRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +16,7 @@ import java.util.Set;
  *
  * <p>角色与权限表体量很小，直接查库不缓存，角色权限修改后立即对所有请求生效。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RolePermissionService {
@@ -26,9 +28,13 @@ public class RolePermissionService {
         if (roleCode == null || roleCode.isBlank()) {
             return Set.of();
         }
-        return roleRepository.findById(roleCode.trim())
+        Set<String> permissions = roleRepository.findById(roleCode.trim())
                 .map(role -> Set.copyOf(role.getPermissions()))
                 .orElse(Set.of());
+        if (log.isTraceEnabled()) {
+            log.trace("解析角色权限: role={} 权限数={}", roleCode, permissions.size());
+        }
+        return permissions;
     }
 
     /** 按权限目录顺序返回角色权限（用于 /auth/me 与角色列表展示）。 */

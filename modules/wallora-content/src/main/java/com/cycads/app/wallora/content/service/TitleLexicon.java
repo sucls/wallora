@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.service;
 
+import com.cycads.app.wallora.content.error.ContentException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 
@@ -180,10 +181,10 @@ public final class TitleLexicon {
         String key = themeKey == null ? "" : themeKey.trim().toLowerCase(Locale.ROOT);
         Theme theme = themesByKey.get(key);
         if (theme == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "命名主题不存在: " + themeKey);
+            throw ContentException.notFound("命名主题不存在: " + themeKey);
         }
         if (!theme.usable()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "主题「" + theme.name() + "」没有启用中的词条");
+            throw ContentException.badRequest("主题「" + theme.name() + "」没有启用中的词条");
         }
         return generateFrom(theme, exclude, random);
     }
@@ -296,7 +297,7 @@ public final class TitleLexicon {
                 return theme;
             }
         }
-        throw new BusinessException(ErrorCode.BAD_REQUEST, "命名词库暂无可用主题，请先在命名词库中启用主题并维护词条");
+        throw ContentException.badRequest("命名词库暂无可用主题，请先在命名词库中启用主题并维护词条");
     }
 
     private static boolean isSelectable(Theme theme) {

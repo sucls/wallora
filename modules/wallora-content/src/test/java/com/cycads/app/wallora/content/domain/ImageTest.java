@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.content.domain;
 
+import com.cycads.app.wallora.common.error.BusinessException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -16,7 +17,7 @@ class ImageTest {
                 1920, 1080, "#112233", "CC0", "https://example.com/lic",
                 Map.of("canRedistribute", true, "canCommercial", true),
                 "met", "485308", "https://example.com/obj/485308",
-                OffsetDateTime.now(), null, "images/met/485308/original.jpg", ImageVisibility.PUBLIC);
+                OffsetDateTime.now(), null, "images/met/485308/original.jpg", ImageVisibility.PUBLIC, null, null, null, null, null);
     }
 
     @Test
@@ -31,35 +32,40 @@ class ImageTest {
     @Test
     void createRejectsMissingRightsFlagsOrInvalidSize() {
         ImageDraft noRights = new ImageDraft("t", null, null, null, null, 100, 200, null, null, null,
-                Map.of(), "s", "e", null, OffsetDateTime.now(), null, "k", ImageVisibility.PUBLIC);
+                Map.of(), "s", "e", null, OffsetDateTime.now(), null, "k", ImageVisibility.PUBLIC, null, null, null, null, null);
         assertThatThrownBy(() -> Image.create(noRights))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("rights_flags");
 
         ImageDraft zeroWidth = new ImageDraft("t", null, null, null, null, 0, 200, null, null, null,
-                Map.of("a", true), "s", "e", null, OffsetDateTime.now(), null, "k", ImageVisibility.PUBLIC);
+                Map.of("a", true), "s", "e", null, OffsetDateTime.now(), null, "k", ImageVisibility.PUBLIC, null, null, null, null, null);
         assertThatThrownBy(() -> Image.create(zeroWidth))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("宽高");
     }
 
     @Test
-    void publishOnlyFromPending() {
+    void publishAllowedFromAnyState() {
         Image img = Image.create(draft());
         img.publish(7L);
         assertThat(img.getStatus()).isEqualTo(ImageStatus.PUBLISHED);
         assertThat(img.getReviewedBy()).isEqualTo(7L);
         assertThat(img.getReviewedAt()).isNotNull();
 
-        assertThatThrownBy(() -> img.publish(7L))
-                .isInstanceOf(IllegalStateException.class);
+        // 管理端重复上架 / 下架后再上架均不阻断
+        img.publish(7L);
+        assertThat(img.getStatus()).isEqualTo(ImageStatus.PUBLISHED);
+        img.disable("投诉");
+        img.publish(8L);
+        assertThat(img.getStatus()).isEqualTo(ImageStatus.PUBLISHED);
+        assertThat(img.getReviewedBy()).isEqualTo(8L);
     }
 
     @Test
     void rejectRequiresReason() {
         Image img = Image.create(draft());
         assertThatThrownBy(() -> img.reject(9L, " "))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("原因");
         img.reject(9L, "含人物现代摄影");
         assertThat(img.getStatus()).isEqualTo(ImageStatus.REJECTED);
@@ -77,34 +83,43 @@ class ImageTest {
     }
 
     @Test
-    void restrictedRightsForcePrivateAndNeverPublish() {
+    void restrictedRightsIngestAsPrivateButAdminCanPublish() {
         ImageDraft restrictedDraft = new ImageDraft("Unsplash ref", "Photographer", null, null, "image",
                 4000, 6000, null, "Unsplash License", "https://unsplash.com/license",
                 Map.of("canRedistribute", false, "canCommercial", false, "canModify", false),
                 "unsplash", "abc123", "https://unsplash.com/photos/abc123",
-                OffsetDateTime.now(), null, "images/unsplash/abc123/original.jpg", ImageVisibility.PUBLIC);
+                OffsetDateTime.now(), null, "images/unsplash/abc123/original.jpg", ImageVisibility.PUBLIC, null, null, null, null, null);
 
         Image img = Image.create(restrictedDraft);
 
-        // 权利位不允许分发：即使调用方传 PUBLIC，也强制降级为 PRIVATE 且直接归档，不进审核队列
+        // 入库时权利位不允许分发：即使调用方传 PUBLIC，也强制降级为 PRIVATE 且直接归档，不进审核队列
         assertThat(img.getVisibility()).isEqualTo(ImageVisibility.PRIVATE);
         assertThat(img.getStatus()).isEqualTo(ImageStatus.PRIVATE);
         assertThat(img.isDistributable()).isFalse();
-        assertThatThrownBy(() -> img.publish(1L))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("不得上架");
+
+        // 管理端手动上架不阻断：直接上架并同步设为公开（风险由管理端提示）
+        img.publish(1L);
+        assertThat(img.getVisibility()).isEqualTo(ImageVisibility.PUBLIC);
+        assertThat(img.getStatus()).isEqualTo(ImageStatus.PUBLISHED);
+
+        Image privateRestricted = Image.create(restrictedDraft);
+        privateRestricted.changeVisibility(ImageVisibility.PUBLIC);
+        assertThat(privateRestricted.getVisibility()).isEqualTo(ImageVisibility.PUBLIC);
+        assertThat(privateRestricted.getStatus()).isEqualTo(ImageStatus.PENDING_REVIEW);
     }
 
     @Test
-    void explicitPrivateVisibilityAlsoBlocksPublish() {
+    void explicitPrivateVisibilityCanBePublished() {
         ImageDraft privateDraft = new ImageDraft("内部参考", null, null, null, "image",
                 1080, 1920, null, null, null,
                 Map.of("canRedistribute", true, "canCommercial", true),
-                "met", "x1", null, OffsetDateTime.now(), null, "k", ImageVisibility.PRIVATE);
+                "met", "x1", null, OffsetDateTime.now(), null, "k", ImageVisibility.PRIVATE, null, null, null, null, null);
 
         Image img = Image.create(privateDraft);
         assertThat(img.getVisibility()).isEqualTo(ImageVisibility.PRIVATE);
         assertThat(img.getStatus()).isEqualTo(ImageStatus.PRIVATE);
-        assertThatThrownBy(() -> img.publish(1L)).isInstanceOf(IllegalStateException.class);
+        img.publish(1L);
+        assertThat(img.getVisibility()).isEqualTo(ImageVisibility.PUBLIC);
+        assertThat(img.getStatus()).isEqualTo(ImageStatus.PUBLISHED);
     }
 }

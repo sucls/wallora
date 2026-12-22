@@ -61,10 +61,14 @@ public class IngestScheduler {
             SyncPolicy sync = policy.get();
             try {
                 IngestPipeline.BatchSummary summary =
-                        pipeline.run(key, sync.query(), sync.limit(), "schedule");
-                log.info("定时采集完成: source={} batchId={} discovered={} stored={} skipped={} failed={}",
-                        key, summary.batchId(), summary.discovered(), summary.stored(),
-                        summary.skipped(), summary.failed());
+                        pipeline.runScheduled(key, sync.query(), sync.limit());
+                if (summary == null) {
+                    log.debug("定时扫描无新增: source={}", key);
+                } else {
+                    log.info("定时采集完成: source={} batchId={} discovered={} stored={} skipped={} failed={}",
+                            key, summary.batchId(), summary.discovered(), summary.stored(),
+                            summary.skipped(), summary.failed());
+                }
             } catch (RuntimeException e) {
                 failed++;
                 log.warn("定时采集失败: source={} 原因={}", key, e.getMessage());

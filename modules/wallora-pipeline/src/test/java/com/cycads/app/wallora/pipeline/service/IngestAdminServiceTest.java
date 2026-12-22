@@ -1,108 +1,74 @@
 package com.cycads.app.wallora.pipeline.service;
 
-import com.cycads.app.wallora.common.error.BusinessException;
-import com.cycads.app.wallora.common.error.ErrorCode;
-import com.cycads.app.wallora.content.domain.Category;
-import com.cycads.app.wallora.content.query.CategoryRepository;
 import com.cycads.app.wallora.content.query.ImageRepository;
+import com.cycads.app.wallora.pipeline.domain.IngestBatch;
 import com.cycads.app.wallora.pipeline.domain.IngestItem;
+import com.cycads.app.wallora.pipeline.domain.IngestTask;
 import com.cycads.app.wallora.pipeline.query.IngestBatchRepository;
 import com.cycads.app.wallora.pipeline.query.IngestItemRepository;
+import com.cycads.app.wallora.pipeline.query.IngestTaskRepository;
 import com.cycads.app.wallora.pipeline.query.SourceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class IngestAdminServiceTest {
 
-    private IngestPipeline pipeline;
+    private IngestTaskService taskService;
+    private IngestTaskRepository taskRepository;
+    private IngestBatchRepository batchRepository;
     private IngestItemRepository itemRepository;
-    private CategoryRepository categoryRepository;
     private IngestAdminService service;
 
     @BeforeEach
     void setUp() {
-        pipeline = mock(IngestPipeline.class);
+        taskService = mock(IngestTaskService.class);
+        taskRepository = mock(IngestTaskRepository.class);
+        batchRepository = mock(IngestBatchRepository.class);
         itemRepository = mock(IngestItemRepository.class);
-        categoryRepository = mock(CategoryRepository.class);
-        service = new IngestAdminService(pipeline, mock(IngestBatchRepository.class),
-                itemRepository, categoryRepository, mock(ImageRepository.class), mock(SourceRepository.class));
+        service = new IngestAdminService(taskService, taskRepository, batchRepository, itemRepository,
+                mock(SourceRepository.class), mock(ImageRepository.class));
     }
 
     @Test
-    void triggerRequiresSource() {
-        assertThatThrownBy(() -> service.trigger(" ", "q", 5))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(e -> assertThat(((BusinessException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
-    }
-
-    @Test
-    void triggerMapsUnknownSourceToBadRequest() {
-        when(pipeline.run(eq("nope"), anyString(), anyInt(), eq("manual"), isNull()))
-                .thenThrow(new IllegalArgumentException("未注册的图源: nope"));
-
-        assertThatThrownBy(() -> service.trigger("nope", "q", 5))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(e -> assertThat(((BusinessException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST))
-                .hasMessageContaining("未注册的图源");
-    }
-
-    @Test
-    void triggerMapsDiscoveryFailureToBadGateway() {
-        when(pipeline.run(eq("demo"), anyString(), anyInt(), eq("manual"), isNull()))
-                .thenThrow(new IllegalStateException("HTTP 503: upstream"));
-
-        assertThatThrownBy(() -> service.trigger("demo", "q", 5))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(e -> assertThat(((BusinessException) e).errorCode()).isEqualTo(ErrorCode.INGEST_ADAPTER_FAILED))
-                .hasMessageContaining("采集失败");
-    }
-
-    @Test
-    void passesManualTriggerAndDefaultQueryToPipeline() {
-        when(pipeline.run("demo", "", 20, "manual", null))
+    void triggerDelegatesToQuickRunWhichAutoCreatesTask() {
+        when(taskService.runQuick("demo", "q", 5, "anime", null))
                 .thenReturn(new IngestPipeline.BatchSummary(3L, "demo", 1, 1, 0, 0));
 
-        IngestPipeline.BatchSummary summary = service.trigger("demo", null, 20);
+        IngestPipeline.BatchSummary summary = service.trigger("demo", "q", 5, "anime");
 
         assertThat(summary.batchId()).isEqualTo(3L);
+        verify(taskService).runQuick("demo", "q", 5, "anime", null);
     }
 
     @Test
-    void triggerWithCategoryUsesSearchKeywordAndPassesCategoryId() {
-        Category category = mock(Category.class);
-        when(category.getId()).thenReturn(5L);
-        when(category.getSearchKeyword()).thenReturn("anime");
-        when(category.getStatus()).thenReturn("active");
-        when(categoryRepository.findBySlug("anime")).thenReturn(Optional.of(category));
-        when(pipeline.run("unsplash", "anime", 10, "manual", 5L))
-                .thenReturn(new IngestPipeline.BatchSummary(8L, "unsplash", 1, 1, 0, 0));
+    void recentBatchesResolvesTaskNameAndLeavesNoTaskBatchEmpty() {
+        IngestBatch withTask = IngestBatch.start(1L, "manual", Map.of("query", "q"), 7L);
+        ReflectionTestUtils.setField(withTask, "id", 11L);
+        IngestBatch withoutTask = IngestBatch.start(1L, "schedule", Map.of());
+        ReflectionTestUtils.setField(withoutTask, "id", 10L);
+        IngestTask task = IngestTask.create("风景任务", 1L, "q", null, 5, true);
+        ReflectionTestUtils.setField(task, "id", 7L);
 
-        IngestPipeline.BatchSummary summary = service.trigger("unsplash", null, 10, "anime");
+        when(batchRepository.findTop50ByOrderByIdDesc()).thenReturn(List.of(withTask, withoutTask));
+        when(taskRepository.findAllById(any())).thenReturn(List.of(task));
 
-        assertThat(summary.batchId()).isEqualTo(8L);
-        verify(pipeline).run("unsplash", "anime", 10, "manual", 5L);
-    }
+        List<IngestAdminService.BatchView> views = service.recentBatches();
 
-    @Test
-    void triggerWithUnknownCategoryIsBadRequest() {
-        when(categoryRepository.findBySlug("nope")).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.trigger("unsplash", null, 10, "nope"))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("分类不存在");
+        assertThat(views).hasSize(2);
+        assertThat(views.get(0).taskId()).isEqualTo(7L);
+        assertThat(views.get(0).taskName()).isEqualTo("风景任务");
+        assertThat(views.get(1).taskId()).isNull();
+        assertThat(views.get(1).taskName()).isNull();
     }
 
     @Test

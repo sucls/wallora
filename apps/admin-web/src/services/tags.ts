@@ -4,23 +4,8 @@ import { request } from './http';
 export type AdminTagView = components['schemas']['AdminTagView'];
 export type AdminTagUpsertRequest = components['schemas']['AdminTagUpsertRequest'];
 
-export type TagType = NonNullable<AdminTagUpsertRequest['type']>;
-
-export const TAG_TYPES: TagType[] = ['style', 'subject', 'color', 'place'];
-
-export const TAG_TYPE_LABELS: Record<TagType, string> = {
-  style: '风格',
-  subject: '主体',
-  color: '颜色',
-  place: '地点',
-};
-
-export const TAG_TYPE_COLORS: Record<string, string> = {
-  style: 'geekblue',
-  subject: 'cyan',
-  color: 'magenta',
-  place: 'gold',
-};
+/** 标签类型编码：取自可维护的标签类型字典（/api/admin/tag-types）。 */
+export type TagType = string;
 
 export async function listTags(params: { type?: string; q?: string } = {}): Promise<AdminTagView[]> {
   const search = new URLSearchParams();

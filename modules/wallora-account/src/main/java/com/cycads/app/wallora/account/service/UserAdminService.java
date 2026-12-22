@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.account.service;
 
+import com.cycads.app.wallora.account.error.AccountException;
 import com.cycads.app.wallora.account.domain.AccountRules;
 import com.cycads.app.wallora.account.domain.Role;
 import com.cycads.app.wallora.account.domain.User;
@@ -8,6 +9,7 @@ import com.cycads.app.wallora.account.query.UserRepository;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,7 @@ import java.util.Set;
  * 与 {@code user}（C 端，无管理端权限），可创建自定义角色并按权限点授权；用户通过 {@code users.role}
  * 关联角色编码。关键保护：管理员不能修改自己的角色/状态（可改昵称），系统始终至少保留一个启用的管理员。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserAdminService {
@@ -68,6 +71,9 @@ public class UserAdminService {
     @Transactional(readOnly = true)
     public List<AdminUserView> list(String keyword, String role, String status) {
         String kw = keyword == null || keyword.isBlank() ? null : keyword.trim().toLowerCase(Locale.ROOT);
+        if (log.isTraceEnabled()) {
+            log.trace("查询后台用户列表: hasKeyword={} role={} status={}", kw != null, role, status);
+        }
         String roleFilter = blankToNull(role);
         String statusFilter = blankToNull(status);
         Map<String, String> roleNames = roleNames();
@@ -113,6 +119,7 @@ public class UserAdminService {
         User user = User.register(email, phone, passwordService.encode(command.password()), nickname);
         user.changeRole(role);
         User saved = userRepository.save(user);
+        log.info("管理端新增账号: userId={} role={}", saved.getId(), saved.getRole());
         return toView(saved, roleNames());
     }
 
@@ -120,7 +127,7 @@ public class UserAdminService {
     @Transactional
     public AdminUserView update(Long id, Long actorId, String role, String status, String nickname) {
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在: " + id));
+                .orElseThrow(() -> AccountException.notFound("用户不存在: " + id));
         String nextRole = validateRole(role);
         String nextStatus = validateStatus(status);
         String nextNickname = validateNickname(nickname);
@@ -152,11 +159,13 @@ public class UserAdminService {
         if (nicknameChanged) {
             try {
                 user.changeNickname(nextNickname);
-            } catch (IllegalArgumentException e) {
+            } catch (IllegalArgumentException | BusinessException e) {
                 throw bad(e.getMessage());
             }
         }
         User saved = userRepository.save(user);
+        log.info("管理端修改账号: userId={} actorId={} role={} status={} nicknameChanged={}",
+                saved.getId(), actorId, saved.getRole(), saved.getStatus(), nicknameChanged);
         return toView(saved, roleNames());
     }
 
@@ -185,7 +194,7 @@ public class UserAdminService {
         String code;
         try {
             code = Role.normalizeCode(command.code());
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         if (roleRepository.existsById(code)) {
@@ -195,17 +204,18 @@ public class UserAdminService {
         Role role;
         try {
             role = Role.create(code, command.name(), command.description(), permissions, (int) roleRepository.count());
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         Role saved = roleRepository.save(role);
+        log.info("管理端新增角色: code={} 权限数={}", saved.getCode(), saved.getPermissions().size());
         return toRoleView(saved);
     }
 
     @Transactional
     public RoleView updateRole(String code, RoleCommand command) {
         Role role = roleRepository.findById(code)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "角色不存在: " + code));
+                .orElseThrow(() -> AccountException.notFound("角色不存在: " + code));
         Set<String> permissions = command.permissions() == null
                 ? Set.copyOf(role.getPermissions()) : validatePermissions(command.permissions());
         if (role.isBuiltIn() && !permissions.equals(Set.copyOf(role.getPermissions()))) {
@@ -216,17 +226,18 @@ public class UserAdminService {
             if (!role.isBuiltIn()) {
                 role.replacePermissions(permissions);
             }
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | BusinessException e) {
             throw bad(e.getMessage());
         }
         Role saved = roleRepository.save(role);
+        log.info("管理端修改角色: code={} 权限数={}", saved.getCode(), saved.getPermissions().size());
         return toRoleView(saved);
     }
 
     @Transactional
     public void deleteRole(String code) {
         Role role = roleRepository.findById(code)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "角色不存在: " + code));
+                .orElseThrow(() -> AccountException.notFound("角色不存在: " + code));
         if (role.isBuiltIn()) {
             throw bad("内置角色不可删除: " + code);
         }
@@ -235,6 +246,7 @@ public class UserAdminService {
             throw bad("仍有 " + users + " 个账号使用该角色，请先调整这些账号的角色");
         }
         roleRepository.delete(role);
+        log.info("管理端删除角色: code={}", code);
     }
 
     private RoleView toRoleView(Role role) {
@@ -365,6 +377,6 @@ public class UserAdminService {
     }
 
     private static BusinessException bad(String message) {
-        return new BusinessException(ErrorCode.BAD_REQUEST, message);
+        return AccountException.badRequest(message);
     }
 }

@@ -1,10 +1,12 @@
 package com.cycads.app.wallora.storage;
 
+import com.cycads.app.wallora.storage.error.StorageException;
 import com.cycads.app.wallora.common.error.BusinessException;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import com.cycads.app.wallora.storage.config.StorageSettings;
 import com.cycads.app.wallora.storage.config.StorageSettingsRepository;
 import com.cycads.app.wallora.storage.s3.S3Properties;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -17,6 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>任何保存/切换后版本号递增，{@code S3StorageService} 按版本号重建客户端；无需重启即可切换生效。
  */
+@Slf4j
 @Service
 public class StorageRuntime {
 
@@ -133,7 +136,10 @@ public class StorageRuntime {
         settings.updateS3(endpoint, trimToNull(update.region()), bucket, accessKey, secretKey,
                 update.pathStyle() == null ? Boolean.TRUE : update.pathStyle());
         settingsRepository.save(settings);
-        return refresh();
+        Effective saved = refresh();
+        log.info("保存 S3 配置: provider={} bucket={} endpoint={} version={}",
+                saved.provider(), bucket, endpoint == null ? "" : endpoint, saved.version());
+        return saved;
     }
 
     /** 切换提供方（local / s3）；不在此做连通性探测，由管理端服务在切换前校验。 */
@@ -143,9 +149,12 @@ public class StorageRuntime {
             throw bad("存储提供方仅支持 local / s3: " + provider);
         }
         StorageSettings settings = loadOrCreate();
+        String previous = current().provider();
         settings.updateProvider(normalized);
         settingsRepository.save(settings);
-        return refresh();
+        Effective switched = refresh();
+        log.info("切换存储提供方: {} -> {} version={}", previous, switched.provider(), switched.version());
+        return switched;
     }
 
     /** 使快照失效，下次访问重建（测试或外部修改后可调用）。 */
@@ -156,6 +165,8 @@ public class StorageRuntime {
     private synchronized Effective refresh() {
         Effective fresh = load();
         cached = fresh;
+        log.debug("存储运行时配置刷新: provider={} s3Configured={} version={}",
+                fresh.provider(), fresh.s3().configured(), fresh.version());
         return fresh;
     }
 
@@ -202,6 +213,6 @@ public class StorageRuntime {
     }
 
     private static BusinessException bad(String message) {
-        return new BusinessException(ErrorCode.BAD_REQUEST, message);
+        return StorageException.badRequest(message);
     }
 }

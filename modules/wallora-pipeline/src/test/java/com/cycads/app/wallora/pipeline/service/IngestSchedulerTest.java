@@ -74,18 +74,18 @@ class IngestSchedulerTest {
         when(registry.find("disabled")).thenReturn(Optional.of(new StubAdapter("disabled", new SyncPolicy(false, "art", 5))));
         when(registry.find("manual-only")).thenReturn(Optional.of(new StubAdapter("manual-only", null)));
 
-        when(pipeline.run("synced", "art", 10, "schedule"))
+        when(pipeline.runScheduled("synced", "art", 10))
                 .thenReturn(new IngestPipeline.BatchSummary(1L, "synced", 5, 4, 1, 0));
-        when(pipeline.run(eq("broken"), anyString(), anyInt(), eq("schedule")))
+        when(pipeline.runScheduled(eq("broken"), anyString(), anyInt()))
                 .thenThrow(new IllegalStateException("HTTP 503"));
 
         IngestScheduler.RoundResult result = new IngestScheduler(registry, pipeline).runScheduledSources();
 
         assertThat(result).isEqualTo(new IngestScheduler.RoundResult(2, 2, 1));
-        verify(pipeline).run("synced", "art", 10, "schedule");
-        verify(pipeline).run("broken", "space", 5, "schedule");
-        verify(pipeline, never()).run(eq("disabled"), anyString(), anyInt(), anyString());
-        verify(pipeline, never()).run(eq("manual-only"), anyString(), anyInt(), anyString());
+        verify(pipeline).runScheduled("synced", "art", 10);
+        verify(pipeline).runScheduled("broken", "space", 5);
+        verify(pipeline, never()).runScheduled(eq("disabled"), anyString(), anyInt());
+        verify(pipeline, never()).runScheduled(eq("manual-only"), anyString(), anyInt());
     }
 
     @Test
@@ -98,6 +98,20 @@ class IngestSchedulerTest {
         IngestScheduler.RoundResult result = new IngestScheduler(registry, pipeline).runScheduledSources();
 
         assertThat(result).isEqualTo(new IngestScheduler.RoundResult(0, 1, 0));
-        verify(pipeline, never()).run(anyString(), anyString(), anyInt(), anyString());
+        verify(pipeline, never()).runScheduled(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    void noNewCandidatesStillCountsAsRanWithoutFailing() {
+        IngestAdapterRegistry registry = mock(IngestAdapterRegistry.class);
+        IngestPipeline pipeline = mock(IngestPipeline.class);
+        when(registry.sourceKeys()).thenReturn(List.of("dir"));
+        when(registry.find("dir")).thenReturn(Optional.of(new StubAdapter("dir", new SyncPolicy(true, "", 20))));
+        when(pipeline.runScheduled("dir", "", 20)).thenReturn(null);
+
+        IngestScheduler.RoundResult result = new IngestScheduler(registry, pipeline).runScheduledSources();
+
+        assertThat(result).isEqualTo(new IngestScheduler.RoundResult(1, 0, 0));
+        verify(pipeline).runScheduled("dir", "", 20);
     }
 }

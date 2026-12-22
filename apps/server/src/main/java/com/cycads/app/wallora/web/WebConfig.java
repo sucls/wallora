@@ -9,6 +9,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -16,6 +17,8 @@ import java.util.List;
  *
  * <p>令牌走 Authorization 头，不使用 Cookie，因此不开启 allowCredentials，
  * 避免「允许携带凭据 + 宽泛来源」这类常见配置错误；来源来自显式白名单，生产不使用通配符。
+ * 额外放行浏览器扩展页面来源（{@code chrome-extension://*}，ADR-009 Chrome 扩展 Push 通道），
+ * 扩展仍需携带有效的管理员 Bearer 令牌才能调用管理接口。
  * 权限拦截器只拦截 {@code /api/admin/**}，按 {@code @RequirePermission} 校验角色权限点。
  */
 @Configuration
@@ -34,11 +37,14 @@ public class WebConfig implements WebMvcConfigurer {
     public CorsConfigurationSource corsConfigurationSource() {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         List<String> origins = corsProperties.allowedOrigins();
-        if (origins == null || origins.isEmpty()) {
-            return source;
+        List<String> patterns = new ArrayList<>();
+        if (origins != null) {
+            patterns.addAll(origins);
         }
+        // Chrome 扩展页面 Origin 为 chrome-extension://<扩展ID>（unpacked 扩展 ID 不固定，用模式匹配）
+        patterns.add("chrome-extension://*");
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(origins);
+        config.setAllowedOriginPatterns(patterns);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id"));
         config.setExposedHeaders(List.of("X-Request-Id"));
