@@ -233,7 +233,7 @@ export default function ExplorePage() {
           <p className="result-count">
             已展示 <strong>{images.length}</strong> 张{imagesQuery.hasNextPage ? '，继续下滑加载更多' : '，已到底部'}
           </p>
-          <MasonryGrid images={images} onSelect={openImage} />
+          <MasonryGrid images={images} onSelect={(image) => openImage(image, images)} />
           <div ref={sentinelRef} className="load-sentinel" aria-hidden="true" />
           {imagesQuery.hasNextPage && (
             <div className="load-more">

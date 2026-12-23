@@ -5,12 +5,19 @@ import ImageLightbox from '../components/ImageLightbox';
 interface LightboxTarget {
   id: number;
   preview?: ImageCard;
+  /** 当前所在列表的图片 ID 顺序，供沉浸模式左右切换相邻图片。 */
+  gallery: number[];
+  /** 从首页「沉浸看图」入口直接打开时，跳过二次点击进入沉浸态。 */
+  immersive?: boolean;
 }
 
 interface LightboxContextValue {
-  openImage: (image: ImageCard | number) => void;
+  openImage: (image: ImageCard | number, gallery?: ImageCard[]) => void;
+  openImmersive: (image: ImageCard | number, gallery?: ImageCard[]) => void;
+  showImage: (id: number) => void;
   closeImage: () => void;
   isOpen: boolean;
+  gallery: number[];
 }
 
 const LightboxContext = createContext<LightboxContextValue | null>(null);
@@ -29,25 +36,48 @@ function syncUrlParam(id: number | null): void {
   }
 }
 
+function normalizeGallery(image: ImageCard | number, gallery?: ImageCard[]): number[] {
+  const id = typeof image === 'number' ? image : image.id;
+  if (!gallery || gallery.length === 0) return [id];
+  const ids = gallery.map((item) => item.id);
+  return ids.includes(id) ? ids : [id, ...ids];
+}
+
 export function LightboxProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<LightboxTarget | null>(() => {
     try {
       const param = new URLSearchParams(window.location.search).get('image');
       const id = param ? Number(param) : Number.NaN;
-      return Number.isFinite(id) && id > 0 ? { id } : null;
+      return Number.isFinite(id) && id > 0 ? { id, gallery: [id] } : null;
     } catch {
       return null;
     }
   });
 
-  const openImage = useCallback((image: ImageCard | number) => {
-    if (typeof image === 'number') {
-      setTarget({ id: image });
-      syncUrlParam(image);
-    } else {
-      setTarget({ id: image.id, preview: image });
-      syncUrlParam(image.id);
-    }
+  const openImage = useCallback((image: ImageCard | number, gallery?: ImageCard[]) => {
+    const next: LightboxTarget = {
+      id: typeof image === 'number' ? image : image.id,
+      preview: typeof image === 'number' ? undefined : image,
+      gallery: normalizeGallery(image, gallery),
+    };
+    setTarget(next);
+    syncUrlParam(next.id);
+  }, []);
+
+  const openImmersive = useCallback((image: ImageCard | number, gallery?: ImageCard[]) => {
+    const next: LightboxTarget = {
+      id: typeof image === 'number' ? image : image.id,
+      preview: typeof image === 'number' ? undefined : image,
+      gallery: normalizeGallery(image, gallery),
+      immersive: true,
+    };
+    setTarget(next);
+    syncUrlParam(next.id);
+  }, []);
+
+  const showImage = useCallback((id: number) => {
+    setTarget((prev) => (prev ? { ...prev, id, preview: undefined } : prev));
+    syncUrlParam(id);
   }, []);
 
   const closeImage = useCallback(() => {
@@ -65,14 +95,30 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
   }, [target]);
 
   const value = useMemo<LightboxContextValue>(
-    () => ({ openImage, closeImage, isOpen: Boolean(target) }),
-    [openImage, closeImage, target],
+    () => ({
+      openImage,
+      openImmersive,
+      showImage,
+      closeImage,
+      isOpen: Boolean(target),
+      gallery: target?.gallery ?? [],
+    }),
+    [openImage, openImmersive, showImage, closeImage, target],
   );
 
   return (
     <LightboxContext.Provider value={value}>
       {children}
-      {target && <ImageLightbox targetId={target.id} preview={target.preview} onClose={closeImage} />}
+      {target && (
+        <ImageLightbox
+          targetId={target.id}
+          preview={target.preview}
+          gallery={target.gallery}
+          initialImmersive={target.immersive}
+          onSelect={showImage}
+          onClose={closeImage}
+        />
+      )}
     </LightboxContext.Provider>
   );
 }

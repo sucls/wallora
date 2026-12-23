@@ -1,8 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
-import { Copy, Download, Heart, ImageOff, Link2, LoaderCircle, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Heart,
+  ImageOff,
+  Link2,
+  LoaderCircle,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useFavoriteIds, useToggleFavorite } from '../hooks/useFavorites';
@@ -11,18 +26,53 @@ import { fetchImageDetail, type ImageCard } from '../services/content';
 interface Props {
   targetId: number;
   preview?: ImageCard;
+  /** 当前列表的图片 ID 顺序，供沉浸模式左右切换。 */
+  gallery?: number[];
+  /** 从首页「沉浸看图」入口直接打开时，首帧即进入沉浸态。 */
+  initialImmersive?: boolean;
+  onSelect: (id: number) => void;
   onClose: () => void;
 }
 
-export default function ImageLightbox({ targetId, preview, onClose }: Props) {
+const IMMERSIVE_KEY = 'wallora.portal.immersive';
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 4;
+const CHROME_HIDE_MS = 2600;
+
+function readImmersivePreference(): boolean {
+  try {
+    return window.localStorage.getItem(IMMERSIVE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveImmersivePreference(value: boolean): void {
+  try {
+    window.localStorage.setItem(IMMERSIVE_KEY, value ? '1' : '0');
+  } catch {
+    // 隐私模式忽略
+  }
+}
+
+export default function ImageLightbox({ targetId, preview, gallery, initialImmersive, onSelect, onClose }: Props) {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const { isLoggedIn } = useAuth();
   const { ids } = useFavoriteIds();
   const { toggle, isPending } = useToggleFavorite();
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [immersive, setImmersive] = useState(() => initialImmersive || readImmersivePreference());
+  const [chromeVisible, setChromeVisible] = useState(true);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const visualRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const hideTimerRef = useRef<number | null>(null);
+  const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const closingRef = useRef(false);
 
   const detailQuery = useQuery({
@@ -40,10 +90,16 @@ export default function ImageLightbox({ targetId, preview, onClose }: Props) {
     : preview
       ? `${preview.width} × ${preview.height}`
       : '—';
+  const galleryIds = gallery && gallery.length > 0 ? gallery : [targetId];
+  const currentIndex = Math.max(0, galleryIds.indexOf(targetId));
+  const hasGallery = galleryIds.length > 1;
 
   const requestClose = () => {
     if (closingRef.current) return;
     closingRef.current = true;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
     if (!backdropRef.current || !panelRef.current) {
       onClose();
       return;
@@ -61,6 +117,66 @@ export default function ImageLightbox({ targetId, preview, onClose }: Props) {
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
 
+  const resetView = useCallback(() => {
+    setImageLoaded(false);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setDragging(false);
+    dragStartRef.current = null;
+  }, []);
+
+  const setZoomClamped = useCallback((next: number) => {
+    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(next * 10) / 10));
+    setZoom(clamped);
+    if (clamped === 1) setPan({ x: 0, y: 0 });
+  }, []);
+
+  const exitImmersive = useCallback(() => {
+    setImmersive(false);
+    saveImmersivePreference(false);
+    setChromeVisible(true);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  const enterImmersive = useCallback(() => {
+    setImmersive(true);
+    saveImmersivePreference(true);
+    setChromeVisible(true);
+    void rootRef.current?.requestFullscreen?.().catch(() => {
+      // 浏览器拒绝全屏（例如无用户手势）时仍以铺满视口的沉浸样式展示
+    });
+  }, []);
+
+  const toggleImmersive = useCallback(() => {
+    if (immersive) exitImmersive();
+    else enterImmersive();
+  }, [immersive, enterImmersive, exitImmersive]);
+
+  const navigateTo = useCallback((delta: number) => {
+    if (!hasGallery) return;
+    const next = (currentIndex + delta + galleryIds.length) % galleryIds.length;
+    if (next === currentIndex) return;
+    resetView();
+    onSelect(galleryIds[next]);
+  }, [hasGallery, currentIndex, galleryIds, onSelect, resetView]);
+
+  useEffect(() => {
+    resetView();
+  }, [targetId, resetView]);
+
+  // 首页「沉浸看图」入口：进入时首个渲染帧即铺满视口，并尝试申请浏览器全屏
+  useEffect(() => {
+    if (!initialImmersive) return;
+    saveImmersivePreference(true);
+    void rootRef.current?.requestFullscreen?.().catch(() => {
+      // 浏览器拒绝全屏时仍以铺满视口的沉浸样式展示
+    });
+  }, [initialImmersive]);
+
   useEffect(() => {
     if (!backdropRef.current || !panelRef.current) return;
     const ctx = gsap.context(() => {
@@ -74,16 +190,82 @@ export default function ImageLightbox({ targetId, preview, onClose }: Props) {
     return () => ctx.revert();
   }, []);
 
+  // 沉浸态下操作条自动淡出，鼠标移动 / 触摸 / 按键后唤回
+  useEffect(() => {
+    const wake = () => {
+      setChromeVisible(true);
+      if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = window.setTimeout(() => setChromeVisible(false), CHROME_HIDE_MS);
+    };
+    if (!immersive) {
+      setChromeVisible(true);
+      if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+      return;
+    }
+    wake();
+    const node = rootRef.current;
+    node?.addEventListener('mousemove', wake);
+    node?.addEventListener('touchstart', wake);
+    window.addEventListener('keydown', wake);
+    return () => {
+      if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+      node?.removeEventListener('mousemove', wake);
+      node?.removeEventListener('touchstart', wake);
+      window.removeEventListener('keydown', wake);
+    };
+  }, [immersive]);
+
+  // 浏览器原生退出全屏（Esc）时同步退出沉浸态
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && immersive) {
+        setImmersive(false);
+        saveImmersivePreference(false);
+        setChromeVisible(true);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, [immersive]);
+
+  // 滚轮缩放（非 passive 监听，避免页面滚动）
+  useEffect(() => {
+    const node = visualRef.current;
+    if (!node) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!immersive && zoom === 1) return;
+      event.preventDefault();
+      setZoomClamped(zoom + (event.deltaY < 0 ? 0.25 : -0.25));
+    };
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [immersive, zoom, setZoomClamped]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        requestCloseRef.current();
+        if (immersive) exitImmersive();
+        else requestCloseRef.current();
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        navigateTo(1);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        navigateTo(-1);
+      } else if (event.key === 'f' || event.key === 'F') {
+        toggleImmersive();
+      } else if (event.key === '+' || event.key === '=') {
+        setZoomClamped(zoom + 0.5);
+      } else if (event.key === '-') {
+        setZoomClamped(zoom - 0.5);
+      } else if (event.key === '0') {
+        setZoomClamped(1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [immersive, exitImmersive, navigateTo, toggleImmersive, setZoomClamped, zoom]);
 
   const copyLink = async () => {
     try {
@@ -98,10 +280,42 @@ export default function ImageLightbox({ targetId, preview, onClose }: Props) {
     showToast('已开始下载原图', 'success');
   };
 
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (zoom <= 1) return;
+    dragStartRef.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y };
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = dragStartRef.current;
+    if (!start) return;
+    setPan({ x: start.panX + event.clientX - start.x, y: start.panY + event.clientY - start.y });
+  };
+
+  const onPointerUp = () => {
+    dragStartRef.current = null;
+    setDragging(false);
+  };
+
+  const navControls = hasGallery && (
+    <div className="lightbox-nav">
+      <button type="button" className="lightbox-nav-btn" aria-label="上一张" onClick={() => navigateTo(-1)}>
+        <ChevronLeft size={22} />
+      </button>
+      <span className="lightbox-nav-count">
+        {currentIndex + 1} / {galleryIds.length}
+      </span>
+      <button type="button" className="lightbox-nav-btn" aria-label="下一张" onClick={() => navigateTo(1)}>
+        <ChevronRight size={22} />
+      </button>
+    </div>
+  );
+
   return (
     <div
-      ref={backdropRef}
-      className="lightbox"
+      ref={rootRef}
+      className={`lightbox ${immersive ? 'is-immersive' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -111,8 +325,14 @@ export default function ImageLightbox({ targetId, preview, onClose }: Props) {
     >
       <div ref={panelRef} className="lightbox-panel">
         <div
+          ref={visualRef}
           className="lightbox-visual"
           style={{ background: detail?.dominantColor ?? preview?.dominantColor ?? '#101018' }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onDoubleClick={() => setZoomClamped(zoom > 1 ? 1 : 2)}
         >
           {imageUrl && (
             <div
@@ -133,7 +353,12 @@ export default function ImageLightbox({ targetId, preview, onClose }: Props) {
                 key={imageUrl}
                 src={imageUrl}
                 alt={title}
-                className={`lightbox-img ${imageLoaded ? 'is-loaded' : ''}`}
+                className={`lightbox-img ${imageLoaded ? 'is-loaded' : ''} ${zoom > 1 ? 'is-zoomed' : ''}`}
+                style={{
+                  transform: zoom > 1 ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` : undefined,
+                  transition: dragging ? 'opacity 0.4s ease' : undefined,
+                  cursor: zoom > 1 ? (dragging ? 'grabbing' : 'grab') : undefined,
+                }}
                 onLoad={() => setImageLoaded(true)}
                 draggable={false}
               />
@@ -149,14 +374,28 @@ export default function ImageLightbox({ targetId, preview, onClose }: Props) {
               <span>正在加载…</span>
             </div>
           )}
+          {!immersive && navControls}
         </div>
 
         <aside className="lightbox-info">
           <div className="lightbox-top">
             <span className="chip chip--soft">{detail?.categoryName ?? '壁纸'}</span>
-            <button type="button" className="icon-btn" aria-label="关闭" onClick={requestClose}>
-              <X size={20} />
-            </button>
+            <div className="lightbox-top-actions">
+              <button
+                type="button"
+                className="immersive-entry"
+                aria-label="进入沉浸看图"
+                title="沉浸看图（F）"
+                onClick={enterImmersive}
+              >
+                <Maximize2 size={16} />
+                <span>沉浸看图</span>
+                <kbd>F</kbd>
+              </button>
+              <button type="button" className="icon-btn" aria-label="关闭" onClick={requestClose}>
+                <X size={20} />
+              </button>
+            </div>
           </div>
 
           <div className="lightbox-heading">
@@ -261,6 +500,61 @@ export default function ImageLightbox({ targetId, preview, onClose }: Props) {
           </p>
         </aside>
       </div>
+
+      {/* 沉浸模式悬浮工具条：自动淡出，移动鼠标或按键唤回 */}
+      {immersive && (
+        <>
+          <div className={`immersive-bar ${chromeVisible ? '' : 'is-hidden'}`}>
+            <div className="immersive-bar-group">
+              <button type="button" className="icon-btn" aria-label="退出沉浸看图" title="退出沉浸（Esc / F）" onClick={exitImmersive}>
+                <Minimize2 size={18} />
+              </button>
+              {navControls}
+              <button type="button" className="icon-btn" aria-label="缩小" title="缩小（-）" disabled={zoom <= MIN_ZOOM} onClick={() => setZoomClamped(zoom - 0.5)}>
+                <ZoomOut size={18} />
+              </button>
+              <span className="immersive-zoom">{Math.round(zoom * 100)}%</span>
+              <button type="button" className="icon-btn" aria-label="放大" title="放大（+）" disabled={zoom >= MAX_ZOOM} onClick={() => setZoomClamped(zoom + 0.5)}>
+                <ZoomIn size={18} />
+              </button>
+              <button type="button" className="icon-btn" aria-label="适应屏幕" title="适应屏幕（0）" onClick={() => setZoomClamped(1)}>
+                <RotateCcw size={16} />
+              </button>
+            </div>
+            <div className="immersive-bar-group">
+              <button
+                type="button"
+                className={`icon-btn ${favorited ? 'is-active' : ''}`}
+                aria-label={favorited ? '取消收藏' : '收藏'}
+                disabled={isPending}
+                onClick={() => toggle(targetId)}
+              >
+                <Heart size={18} fill={favorited ? 'currentColor' : 'none'} />
+              </button>
+              <a
+                className={`icon-btn ${detail ? '' : 'is-disabled'}`}
+                href={detail?.downloadUrl ?? imageUrl ?? '#'}
+                download
+                aria-label="下载原图"
+                onClick={(event) => {
+                  if (!detail) event.preventDefault();
+                  else handleDownload();
+                }}
+              >
+                <Download size={18} />
+              </a>
+              <button type="button" className="icon-btn" aria-label="关闭" onClick={requestClose}>
+                <X size={20} />
+              </button>
+            </div>
+          </div>
+          {chromeVisible && (
+            <div className="immersive-hint">
+              ← / → 切换 · 滚轮或双击缩放 · 拖拽平移 · F 切换沉浸 · Esc 退出沉浸
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

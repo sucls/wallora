@@ -169,9 +169,14 @@ public class AuthService {
             User user = userRepository.findById(principal.userId())
                     .filter(User::isActive)
                     .orElseThrow(() -> AccountException.unauthorized("账号不可用"));
+            List<String> permissions = rolePermissionService.orderedPermissions(user.getRole());
+            if (principal.isScoped()) {
+                permissions = permissions.stream()
+                        .filter(principal::allowsPermission)
+                        .toList();
+            }
             return new MeView(user.getRole(), user.getId(), principal.deviceFp(),
-                    user.getEmail(), user.getPhone(), user.getNickname(),
-                    rolePermissionService.orderedPermissions(user.getRole()));
+                    user.getEmail(), user.getPhone(), user.getNickname(), permissions);
         }
         if (principal.deviceFp() != null) {
             return new MeView(principal.role(), null, principal.deviceFp(), null, null, null, List.of());

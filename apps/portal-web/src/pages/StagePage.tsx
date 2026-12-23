@@ -204,7 +204,7 @@ export default function StagePage() {
                     </div>
                   }
                 >
-                  <SceneComponent images={pool} onSelect={openImage} />
+                  <SceneComponent images={pool} onSelect={(image) => openImage(image, pool)} />
                 </Suspense>
               </div>
             )}

@@ -5,7 +5,8 @@ info:
   description: |
     Wallora 服务端对外接口契约。前端的类型由本文件生成（openapi-typescript），禁止手写后端结构 interface。
     当前覆盖：账号与认证（/api/v1/auth/**）、公开内容（/api/v1/images、/api/v1/images/{id}、/api/v1/categories、/api/v1/tags、/api/v1/favorites）、
-    管理端图源、分类与采集（/api/admin/**）以及本地签名文件下发（/files/**）。
+    管理端图源、分类与采集（/api/admin/**）、移动端翻看（/api/v1/swipe/**）、用户投稿与审核（/api/v1/submissions、/api/admin/submissions）、
+    应用发布（/api/admin/releases、/api/v1/app/releases/**）以及本地签名文件下发（/files/**）。
 servers:
   - url: /
 tags:
@@ -21,6 +22,12 @@ tags:
     description: 公开内容与文件（无需登录）
   - name: favorites
     description: 收藏（需登录账号）
+  - name: swipe
+    description: 移动端翻看（游客或登录用户）
+  - name: submissions
+    description: 用户上传共享（需登录账号）
+  - name: admin-submissions
+    description: 管理端 · 投稿审核（需 images:write 权限）
 paths:
   /api/v1/auth/guest:
     post:
@@ -1460,6 +1467,314 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+  /api/admin/releases:
+    get:
+      tags: [admin-releases]
+      summary: 应用发布版本列表（按 versionCode 倒序，含历史版本）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 发布版本列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAppReleaseListResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [admin-releases]
+      summary: 上传 APK 并登记版本（versionCode 必须严格递增；publish=true 时立即发布并归档旧版本）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, versionName, versionCode]
+              properties:
+                file: { type: string, format: binary, description: APK 文件 }
+                versionName: { type: string, example: '0.1.9' }
+                versionCode: { type: integer, format: int64, example: 10 }
+                notes: { type: string, description: 更新说明 }
+                forceUpdate: { type: boolean, default: false, description: 是否强制更新（新版客户端生效） }
+                minVersionCode: { type: integer, format: int64, default: 0, description: 最低兼容 versionCode（0 表示不启用） }
+                publish: { type: boolean, default: true, description: 是否立即发布；false 仅入库归档 }
+                channel: { type: string, default: default, description: 发布渠道 }
+      responses:
+        '200':
+          description: 上传后的版本记录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAppReleaseResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/admin/releases/{id}/publish:
+    post:
+      tags: [admin-releases]
+      summary: 发布指定版本（归档同渠道当前已发布版本）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 发布后的版本记录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAppReleaseResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/releases/{id}/rollback:
+    post:
+      tags: [admin-releases]
+      summary: 回滚到历史版本（等价于发布指定版本）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 回滚后的版本记录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAppReleaseResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/releases/{id}/unpublish:
+    post:
+      tags: [admin-releases]
+      summary: 下线当前发布版本（客户端将不再收到更新提示）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: 已下线 }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/app/releases/latest:
+    get:
+      tags: [releases]
+      summary: 当前已发布版本清单（无已发布版本时 404）
+      responses:
+        '200':
+          description: 版本清单
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppReleaseManifestResponse' }
+        '404': { $ref: '#/components/responses/Error' }
+  /wallora-update/latest.json:
+    get:
+      tags: [releases]
+      summary: 兼容旧版 App 的平铺更新清单（与后端动态发布状态一致，非 ApiResponse 包装）
+      responses:
+        '200':
+          description: 版本清单（平铺 JSON）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppReleaseManifest' }
+        '404': { description: 当前无已发布版本 }
+  /api/v1/app/releases/{id}/download:
+    get:
+      tags: [releases]
+      summary: 下载指定历史版本 APK（不可变地址）
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: APK 二进制流
+          content:
+            application/vnd.android.package-archive:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/swipe/feed:
+    get:
+      tags: [swipe]
+      summary: 翻看候选队列（遍历全部公开图片，页内未反馈优先并按分类/标签偏好权重排序）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: cursor, in: query, required: false, schema: { type: string }, description: 上一页窗口末图片 ID；为空则从头开始 }
+        - { name: size, in: query, required: false, schema: { type: integer, default: 10, maximum: 20 } }
+      responses:
+        '200':
+          description: 翻看卡片列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SwipeFeedResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/swipe/feedback:
+    post:
+      tags: [swipe]
+      summary: 提交喜欢/不喜欢反馈（幂等 upsert；登录用户 like 时自动收藏）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SwipeFeedbackRequest' }
+      responses:
+        '200':
+          description: 反馈结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SwipeFeedbackResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/swipe/feedback/{imageId}:
+    delete:
+      tags: [swipe]
+      summary: 撤回反馈（反向扣减偏好，仅撤销本次 like 自动创建的收藏）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: imageId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 撤回成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoidResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/submissions:
+    get:
+      tags: [submissions]
+      summary: 我的投稿列表（需登录账号，游客令牌不满足）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 投稿列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionListResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [submissions]
+      summary: 上传图片投稿共享（先审后发；JPEG/PNG/WebP/GIF，最长边 >= 600px，单张 <= 20MB，每日 5 张）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, title]
+              properties:
+                file: { type: string, format: binary, description: 图片文件 }
+                title: { type: string, description: 投稿标题 }
+                categoryId: { type: integer, format: int64, description: 期望二级分类 ID }
+                notes: { type: string, description: 投稿说明 / 授权声明 }
+      responses:
+        '200':
+          description: 待审核投稿记录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/submissions/{id}:
+    delete:
+      tags: [submissions]
+      summary: 撤回待审核投稿（删除存储对象；已审核投稿不可撤回）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 撤回后的投稿记录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/admin/submissions:
+    get:
+      tags: [admin-submissions]
+      summary: 投稿审核队列（可按 status 筛选 PENDING/APPROVED/REJECTED/REVOKED）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: 投稿列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionListResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/submissions/{id}/approve:
+    post:
+      tags: [admin-submissions]
+      summary: 审核通过（创建公开图片并后台调度派生图，可修正分类与标题）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                categoryId: { type: integer, format: int64, description: 修正后的分类 ID }
+                title: { type: string, description: 修正后的标题 }
+      responses:
+        '200':
+          description: 已通过的投稿
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/admin/submissions/{id}/reject:
+    post:
+      tags: [admin-submissions]
+      summary: 驳回投稿（删除存储对象）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmissionReasonRequest' }
+      responses:
+        '200':
+          description: 已驳回的投稿
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/admin/submissions/{id}/takedown:
+    post:
+      tags: [admin-submissions]
+      summary: 下架已通过投稿（停用关联公开图片）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmissionReasonRequest' }
+      responses:
+        '200':
+          description: 已下架的投稿
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearerAuth:
@@ -2694,3 +3009,150 @@ components:
         imageIds:
           type: array
           items: { type: integer, format: int64 }
+    AppReleaseManifest:
+      type: object
+      required: [platform, versionName, versionCode, apkUrl, downloadUrl, size, sha256, notes, forceUpdate, minVersionCode]
+      properties:
+        platform: { type: string }
+        versionName: { type: string }
+        versionCode: { type: integer, format: int64 }
+        apkUrl: { type: string, description: 兼容旧版 App 的根路径地址 /wallora-update/wallora-android.apk }
+        downloadUrl: { type: string, description: 当前版本不可变下载地址 }
+        size: { type: integer, format: int64 }
+        sha256: { type: string }
+        notes: { type: string }
+        publishedAt: { type: string, nullable: true }
+        forceUpdate: { type: boolean }
+        minVersionCode: { type: integer, format: int64 }
+    AppReleaseManifestResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AppReleaseManifest' }
+    AdminAppRelease:
+      type: object
+      required: [id, platform, channel, versionName, versionCode, size, sha256, notes, forceUpdate, minVersionCode, status, apkUrl, downloadUrl]
+      properties:
+        id: { type: integer, format: int64 }
+        platform: { type: string }
+        channel: { type: string }
+        versionName: { type: string }
+        versionCode: { type: integer, format: int64 }
+        size: { type: integer, format: int64 }
+        sha256: { type: string }
+        notes: { type: string }
+        forceUpdate: { type: boolean }
+        minVersionCode: { type: integer, format: int64 }
+        status: { type: string, enum: [PUBLISHED, ARCHIVED] }
+        publishedAt: { type: string, nullable: true }
+        createdAt: { type: string, nullable: true }
+        apkUrl: { type: string }
+        downloadUrl: { type: string }
+    AdminAppReleaseResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminAppRelease' }
+    AdminAppReleaseListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminAppRelease' }
+    SwipeCardView:
+      type: object
+      required: [id, title, width, height, ratio, imageUrl]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string, nullable: true }
+        author: { type: string, nullable: true }
+        width: { type: integer, nullable: true }
+        height: { type: integer, nullable: true }
+        ratio: { type: number, format: double }
+        dominantColor: { type: string, nullable: true }
+        categoryId: { type: integer, format: int64, nullable: true }
+        imageUrl: { type: string }
+        thumbUrl: { type: string, nullable: true }
+        blurDataUrl: { type: string, nullable: true }
+    SwipeFeedView:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SwipeCardView' }
+        nextCursor: { type: string, nullable: true }
+    SwipeFeedResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/SwipeFeedView' }
+    SwipeFeedbackRequest:
+      type: object
+      required: [imageId, action]
+      properties:
+        imageId: { type: integer, format: int64 }
+        action: { type: string, enum: [like, dislike] }
+    SwipeFeedbackResult:
+      type: object
+      required: [imageId, action, favorited]
+      properties:
+        imageId: { type: integer, format: int64 }
+        action: { type: string }
+        favorited: { type: boolean }
+    SwipeFeedbackResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/SwipeFeedbackResult' }
+    SubmissionView:
+      type: object
+      required: [id, userId, title, fileSize, contentType, sha256, width, height, status]
+      properties:
+        id: { type: integer, format: int64 }
+        userId: { type: integer, format: int64 }
+        title: { type: string }
+        categoryId: { type: integer, format: int64, nullable: true }
+        notes: { type: string, nullable: true }
+        fileSize: { type: integer, format: int64 }
+        contentType: { type: string }
+        sha256: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED, REVOKED] }
+        imageId: { type: integer, format: int64, nullable: true }
+        reviewReason: { type: string, nullable: true }
+        previewUrl: { type: string, nullable: true }
+        createdAt: { type: string, nullable: true }
+        reviewedAt: { type: string, nullable: true }
+    SubmissionResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/SubmissionView' }
+    SubmissionListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/SubmissionView' }
+    SubmissionReasonRequest:
+      type: object
+      properties:
+        reason: { type: string }

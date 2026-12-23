@@ -113,4 +113,61 @@ class WalloraApi {
     if (data is Map && data['favorited'] is bool) return data['favorited'] as bool;
     return false;
   }
+
+  /// 翻看候选队列：游客与登录用户都可用（游客按 deviceFp 隔离偏好）。
+  Future<SwipeFeed> swipeFeed({String? cursor, int size = 10}) async {
+    final data = await client.get('/api/v1/swipe/feed', query: {
+      'cursor': cursor,
+      'size': '$size',
+    }, auth: true);
+    return SwipeFeed.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// 喜欢 / 不喜欢反馈；登录用户 like 时自动收藏，返回当前收藏状态。
+  Future<bool> swipeFeedback(int imageId, String action) async {
+    final data = await client.post('/api/v1/swipe/feedback', body: {
+      'imageId': imageId,
+      'action': action,
+    }, auth: true);
+    if (data is Map && data['favorited'] is bool) return data['favorited'] as bool;
+    return false;
+  }
+
+  /// 撤回最近一次反馈（仅撤掉本次 like 自动创建的收藏）。
+  Future<void> swipeUndo(int imageId) async {
+    await client.delete('/api/v1/swipe/feedback/$imageId', auth: true);
+  }
+
+  Future<List<SubmissionView>> mySubmissions() async {
+    final data = await client.get('/api/v1/submissions', auth: true);
+    return (data as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => SubmissionView.fromJson(Map<String, dynamic>.from(e)))
+        .toList(growable: false);
+  }
+
+  Future<SubmissionView> submitImage({
+    required String fileName,
+    required List<int> bytes,
+    required String title,
+    int? categoryId,
+    String notes = '',
+  }) async {
+    final fields = <String, String>{'title': title, 'notes': notes};
+    if (categoryId != null) fields['categoryId'] = '$categoryId';
+    final data = await client.upload(
+      '/api/v1/submissions',
+      fileField: 'file',
+      fileName: fileName,
+      bytes: bytes,
+      fields: fields,
+      auth: true,
+    );
+    return SubmissionView.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<SubmissionView> revokeSubmission(int id) async {
+    final data = await client.delete('/api/v1/submissions/$id', auth: true);
+    return SubmissionView.fromJson(Map<String, dynamic>.from(data as Map));
+  }
 }

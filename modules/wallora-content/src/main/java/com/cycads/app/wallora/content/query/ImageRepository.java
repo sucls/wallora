@@ -82,6 +82,16 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
                                             @Param("lastId") long lastId,
                                             @Param("size") int size);
 
+    /** 翻看偏好加权：一次查出候选图片的标签关联，避免逐张 N+1。 */
+    interface TagIdRow {
+        Long getImageId();
+        Long getTagId();
+    }
+
+    @Query(value = "select it.image_id as imageId, it.tag_id as tagId "
+            + "from cms_image_tags it where it.image_id in (:imageIds)", nativeQuery = true)
+    List<TagIdRow> findTagIds(@Param("imageIds") List<Long> imageIds);
+
     /** 授权可分发且已上架的内容数，用于运营看板与投诉时的自查。 */
     @Query(value = """
             select count(*)
@@ -98,6 +108,9 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
 
     /** 随机命名候选去重用：标题是否已被占用（派生查询）。 */
     boolean existsByTitle(String title);
+
+    /** 内容 SHA-256 去重（UGC 投稿与入库共用）。 */
+    boolean existsBySha256(String sha256);
 
     // ── 管理端图库查询（全状态，含私有/未分类/无标签；仅由后台服务调用） ──────────────────────
 

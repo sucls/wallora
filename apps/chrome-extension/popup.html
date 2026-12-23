@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Wallora 图片采集</title>
-    <link rel="stylesheet" href="popup.css?v=0.5.10" />
+    <link rel="stylesheet" href="popup.css?v=0.5.16" />
   </head>
   <body>
     <header class="app-header">
@@ -116,11 +116,11 @@
         />
       </label>
       <label class="field">
-        <span>管理员访问令牌（Bearer Token）</span>
+        <span>访问凭证（Personal Access Token）</span>
         <input
           id="token"
           type="password"
-          placeholder="粘贴管理员登录后的 accessToken"
+          placeholder="粘贴 wlr_pat_ 凭证（管理端「系统管理 → 访问凭证」生成）"
           autocomplete="off"
         />
       </label>
@@ -150,16 +150,17 @@
       <dl class="help-list">
         <dt>重扫</dt>
         <dd>
-          从页面顶部重新扫描当前页：自动按视口分段滚动触发懒加载，最长约 15 秒 /
-          300 段、最多 800 张；同页保留仍然存在的勾选。
+          从页面顶部重新扫描当前页：自动识别页面滚动或 SPA
+          内部滚动容器，按视口分段滚动并等待懒加载/无限滚动追加内容，最长约 15
+          秒 / 300 段、最多 800 张；同页保留仍然存在的勾选。
         </dd>
         <dt>继续</dt>
         <dd>
-          仅当页面过长没扫到底时出现，从上次扫描停下的位置接着向下扫；保留已有列表与勾选，完成后自动隐藏。
+          仅当页面过长没扫到底时出现，从上次扫描停下的位置接着向下扫；保留已有列表与勾选，完成后停在本次扫描位置并自动隐藏按钮。
         </dd>
         <dt>从此处扫</dt>
         <dd>
-          先手动把网页滚到目标位置，再点它从当前滚动位置向下扫描并合并进列表（保留已有列表与勾选）；适合无限滚动页面刷新后接着采集。若想从全新的空列表开始，先点「清除结果」再滚到目标位置点它。
+          先手动把网页滚到目标位置，再点它从当前滚动位置向下扫描并合并进列表（保留已有列表与勾选）；扫描时页面随扫描向下滚动，结束后停在扫描到的位置（不跳回起点）；适合无限滚动页面刷新后接着采集。若想从全新的空列表开始，先点「清除结果」再滚到目标位置点它。
         </dd>
         <dt>清除筛选</dt>
         <dd>
@@ -398,7 +399,7 @@
           id="scanHereBtn"
           class="mini-action"
           type="button"
-          title="从页面当前滚动位置向下扫描并合并到列表（适合无限滚动页面刷新后手动滚回原位置接着采集）"
+          title="从页面当前滚动位置向下扫描并合并到列表，完成后停留在扫描到的位置（适合无限滚动页面刷新后手动滚回原位置接着采集）"
         >
           从此处扫
         </button>
@@ -416,16 +417,18 @@
     <main id="imageGrid" class="grid layout-square" aria-live="polite"></main>
 
     <footer class="app-footer">
+      <div class="footer-actions">
+        <button id="saveLocal" type="button" class="secondary" disabled>
+          保存到本地（0）
+        </button>
+        <button id="pushSelected" type="button" class="primary" disabled>
+          推送到 Wallora（0）
+        </button>
+      </div>
       <div id="result" class="result" role="status"></div>
-      <button id="saveLocal" type="button" class="secondary" disabled>
-        保存到本地（0）
-      </button>
-      <button id="pushSelected" type="button" class="primary" disabled>
-        推送到 Wallora（0）
-      </button>
     </footer>
 
-    <script src="shared.js?v=0.5.10"></script>
-    <script src="popup.js?v=0.5.10"></script>
+    <script src="shared.js?v=0.5.16"></script>
+    <script src="popup.js?v=0.5.16"></script>
   </body>
 </html>

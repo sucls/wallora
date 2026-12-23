@@ -147,7 +147,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       {
         originalUrl: url,
         pageUrl,
-        pageTitle: tab.title || "",
+        pageTitle: cleanPageTitle(tab.title || ""),
         alt: "",
         referrer: pageUrl,
         capturedAt: new Date().toISOString(),

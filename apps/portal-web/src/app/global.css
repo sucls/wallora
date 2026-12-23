@@ -1444,6 +1444,229 @@ img {
   color: var(--accent-3);
 }
 
+.lightbox-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.immersive-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-strong);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+
+.immersive-entry:hover {
+  background: var(--accent, #6c5ce7);
+  border-color: var(--accent, #6c5ce7);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.immersive-entry kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.icon-btn.is-active {
+  color: var(--accent-2, #ff6b9d);
+}
+
+.lightbox-nav {
+  position: absolute;
+  z-index: 3;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(10, 10, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  color: #fff;
+  transition: opacity 0.3s ease;
+}
+
+.lightbox-nav-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  cursor: pointer;
+}
+
+.lightbox-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.lightbox-nav-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 48px;
+  text-align: center;
+  opacity: 0.9;
+}
+
+.lightbox-img.is-zoomed {
+  max-width: none;
+  max-height: none;
+  transition: opacity 0.4s ease, transform 0.18s ease;
+  will-change: transform;
+}
+
+/* 沉浸模式：铺满视口、隐藏信息栏、仅保留自动淡出的悬浮工具条 */
+.lightbox.is-immersive {
+  padding: 0;
+  background: #050509;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.lightbox.is-immersive .lightbox-panel {
+  width: 100vw;
+  height: 100vh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  grid-template-columns: 1fr;
+  background: #050509;
+  box-shadow: none;
+}
+
+.lightbox.is-immersive .lightbox-visual {
+  min-height: 100vh;
+  max-height: none;
+  height: 100vh;
+  touch-action: none;
+}
+
+.lightbox.is-immersive .lightbox-backdrop {
+  filter: blur(64px) saturate(1.1) brightness(0.3);
+  opacity: 0.45;
+}
+
+.lightbox.is-immersive .lightbox-info {
+  display: none;
+}
+
+.lightbox.is-immersive .lightbox-img {
+  max-width: 100vw;
+  max-height: 100vh;
+}
+
+.lightbox.is-immersive.is-chrome-hidden .lightbox-nav {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.immersive-bar {
+  position: fixed;
+  z-index: 110;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: min(860px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(12, 12, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+  color: #fff;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.immersive-bar.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -10px);
+}
+
+.immersive-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.immersive-bar .icon-btn {
+  color: #fff;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.immersive-bar .icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.immersive-bar .icon-btn:disabled,
+.immersive-bar .icon-btn.is-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.immersive-bar .lightbox-nav {
+  position: static;
+  transform: none;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  backdrop-filter: none;
+}
+
+.immersive-zoom {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 42px;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.immersive-hint {
+  position: fixed;
+  z-index: 110;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(12, 12, 20, 0.62);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11.5px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* ---------- 登录注册弹窗 ---------- */
 .modal-backdrop {
   position: fixed;

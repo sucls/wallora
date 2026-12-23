@@ -26,6 +26,50 @@ class ApiClient {
 
   Future<dynamic> delete(String path, {bool auth = false}) => _request('DELETE', path, auth: auth);
 
+  /// multipart/form-data 上传（用于用户投稿）；支持 401 刷新重试一次。
+  Future<dynamic> upload(
+    String path, {
+    required String fileField,
+    required String fileName,
+    required List<int> bytes,
+    Map<String, String> fields = const {},
+    bool auth = false,
+    bool allowRefresh = true,
+  }) async {
+    final uri = _buildUri(path, null);
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Accept'] = 'application/json'
+      ..fields.addAll(fields)
+      ..files.add(http.MultipartFile.fromBytes(fileField, bytes, filename: fileName));
+    if (auth) {
+      final token = await storage.accessToken();
+      if (token != null && token.isNotEmpty) request.headers['Authorization'] = 'Bearer $token';
+    }
+
+    http.Response response;
+    try {
+      final streamed = await _http.send(request).timeout(const Duration(seconds: 60));
+      response = await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw const ApiException('上传超时，请检查网络后重试');
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('网络连接失败，请检查网络或服务端地址');
+    }
+
+    if (response.statusCode == 401 && auth && allowRefresh) {
+      final refreshed = await _tryRefresh();
+      if (refreshed) {
+        return upload(path, fileField: fileField, fileName: fileName, bytes: bytes,
+            fields: fields, auth: auth, allowRefresh: false);
+      }
+      await storage.clearTokens();
+      throw const ApiException('登录已过期，请重新登录', code: 40100, statusCode: 401);
+    }
+    return _parseResponse(response);
+  }
+
   void close() => _http.close();
 
   Future<dynamic> _request(
@@ -72,6 +116,10 @@ class ApiClient {
       throw const ApiException('登录已过期，请重新登录', code: 40100, statusCode: 401);
     }
 
+    return _parseResponse(response);
+  }
+
+  dynamic _parseResponse(http.Response response) {
     final decoded = _decodeBody(response);
     final httpOk = response.statusCode >= 200 && response.statusCode < 300;
     final code = decoded is Map ? decoded['code'] : null;

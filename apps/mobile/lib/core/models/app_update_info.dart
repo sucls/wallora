@@ -1,4 +1,4 @@
-/// 服务端发布的最新安卓安装包信息（静态清单 `/wallora-update/latest.json`）。
+/// 服务端后台发布的最新安卓安装包信息（清单 `/wallora-update/latest.json`）。
 class AppUpdateInfo {
   const AppUpdateInfo({
     required this.versionName,

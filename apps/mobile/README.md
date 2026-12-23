@@ -71,10 +71,12 @@ flutter test
 flutter build apk --debug --dart-define=WALLORA_API_BASE=http://192.168.0.100/wallora
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 
-# 4. 发布新版本给手机端「检查更新」（需先提升 pubspec.yaml 的 version 与 AppConfig.appVersion）
-node ../../tools/publish-mobile-update.mjs \
-  --out "D:/devtools/nginx-1.13.6/html/wallora-update" \
-  --notes "本次更新说明"
+# 4. 生成 APK 并提交到后台「应用发布」（无需手改 pubspec.yaml）
+#    一条命令完成版本自动递增 + 写回 pubspec + 构建 + 上传（默认 http://127.0.0.1:17080）
+#    只升 versionCode 用 --bump build；显式指定版本用 --version x.y.z+code；--dry-run 预览
+node ../../tools/publish-mobile-update.mjs --build --notes "本次更新说明"
+#    已有 APK 可省略 --build（不自动递增）；需要管理端令牌/账号时可用 --email/--password 或 .env 中的 WALLORA_ADMIN_TOKEN
+#    发布后手机端在 设置 → 服务端地址 填当前后端基址、点「检查更新」即可升级
 ```
 
 真机联调的原理、安装启动、截图 / 控件定位 / 重启后恢复映射、局域网访问与防火墙排查、应用内检查更新与发布流程见：
@@ -96,7 +98,7 @@ node ../../tools/publish-mobile-update.mjs \
 5. **特效策略**：不逐一对齐 Web 端幻映秀场，只保留瀑布流与淡入过渡（移动端优先流畅与电量）。
 6. **主题与背景**：页面颜色统一取自 `WalloraPalette`（`ThemeExtension`），禁止硬编码；自定义背景开启时 `scaffoldBackgroundColor` 透明，由 `AppBackground` 绘制纯色 / 渐变 / 图片层，卡片与输入框使用半透明玻璃色。纯色 / 渐变背景按自身明暗自动匹配浅 / 深界面；图片背景沿用主题明暗并叠加同色系柔化遮罩（遮罩浓度可调）。
 7. **本地图片**：头像与背景图由原生 `pickImage` 按最长边降采样压缩为 JPEG 存入 `files/user_media`（不落缓存，清缓存不误删）；删除仅允许该目录内文件。
-8. **更新分发与安装**：更新清单与 APK 走同主机 80/443 的静态目录 `/wallora-update/`（与业务 API 端口解耦），默认由本机 nginx `html/wallora-update/` 提供；版本号以 `pubspec.yaml` 的 `version: x.y.z+n` 为准（`n` 为 `versionCode`）。安装走 `DownloadManager` + `FileProvider` + `REQUEST_INSTALL_PACKAGES`，覆盖升级必须保持同一签名密钥；系统安装器始终需要用户确认。
+8. **更新分发与安装**：更新清单与 APK 跟随设置页配置的服务端基址（保留端口与 `/wallora` 前缀），由后端「应用发布」动态提供（例如基址 `http://192.168.0.100/wallora` → `/wallora/wallora-update/latest.json`，基址 `http://127.0.0.1:17080` → `/wallora-update/latest.json`）；nginx 只保留 `/wallora/` 一条代理，去前缀后命中后端 `/wallora-update/*`，不托管静态目录、也不再单配 `/wallora-update/` 代理。版本号以 `pubspec.yaml` 的 `version: x.y.z+n` 为准（`n` 为 `versionCode`）。安装走 `DownloadManager` + `FileProvider` + `REQUEST_INSTALL_PACKAGES`，覆盖升级必须保持同一签名密钥；系统安装器始终需要用户确认。
 9. **局域网路径映射**：业务 API 通过 `http://192.168.0.100/wallora` 访问（nginx 80 端口去掉 `/wallora` 前缀转发到后端 17080，`/wallora/api/**` → `/api/**`、`/wallora/files/**` → `/files/**`），App 的 URL 拼接为「基址 + 请求路径」，支持基址携带路径前缀；无管理员权限时可用 17088 备用网关，同样以 `/wallora` 为基址。
 
 ## 尚未完成（后续迭代）

@@ -43,6 +43,7 @@
     <module>modules/wallora-ingest</module>
     <module>modules/wallora-quota</module>
     <module>modules/wallora-pipeline</module>
+    <module>modules/wallora-release</module>
     <!-- 可运行应用：只做装配、配置与对外接口 -->
     <module>apps/server</module>
   </modules>
@@ -92,6 +93,11 @@
       <dependency>
         <groupId>com.cycads.app</groupId>
         <artifactId>wallora-pipeline</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.cycads.app</groupId>
+        <artifactId>wallora-release</artifactId>
         <version>${project.version}</version>
       </dependency>
 

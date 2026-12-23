@@ -140,3 +140,26 @@
 **免费额度参考（2026-12）**：Cloudflare R2 永久免费 10GB 存储/月、100 万次 A 类操作、1000 万次 B 类操作，出站流量免费，S3 兼容；也可自建 MinIO。超出部分按量计费。
 
 **注意**：切到 `s3` 后旧的本地 `/files/**` 链接失效（403），切回 `local` 后恢复；`s3_secret_key` 目前以数据库明文覆盖值保存（仅管理员可写、接口不回显），后续阶段计划改为加密存储。
+
+## 应用发布（`/api/admin/releases`）
+
+> 权限点 `releases:manage`（内置 admin 角色已授予）；详见 [ADR-010](../architecture/ADR-010-app-release-backend.md)。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/releases` | 版本列表（按 `versionCode` 倒序，含已发布与归档历史） |
+| POST | `/api/admin/releases` | `multipart/form-data` 上传 APK 并登记版本 |
+| POST | `/api/admin/releases/{id}/publish` | 发布指定版本（归档同渠道当前已发布版本） |
+| POST | `/api/admin/releases/{id}/rollback` | 回滚到历史版本（等价于发布指定版本） |
+| POST | `/api/admin/releases/{id}/unpublish` | 下线当前发布版本（仅当前已发布版本可下线） |
+
+上传参数：`file`（APK 二进制）、`versionName`（如 `0.1.9`）、`versionCode`（正整数，必须严格大于同渠道历史最大值）、`notes`、`forceUpdate`（默认 `false`）、`minVersionCode`（默认 `0`）、`publish`（默认 `true`）、`channel`（默认 `default`）。服务端校验 APK ZIP 魔数、包体大小（默认 ≤ 512MB）与 SHA-256，字节经 `StorageService` 归档；若 `publish=true` 且同渠道已有发布版本，先归档旧版本再保存新版本，避免部分唯一索引 `uq_app_releases_published` 冲突。
+
+公开清单与下载接口（无需登录；经 nginx 统一前缀访问时为 `/wallora/wallora-update/latest.json` 与 `/wallora/wallora-update/wallora-android.apk`，去前缀后命中下列后端路径）：
+
+- `GET /wallora-update/latest.json`：平铺 JSON（与旧静态清单同构，无 `ApiResponse` 包装），字段 `platform / versionName / versionCode / apkUrl / downloadUrl / size / sha256 / notes / publishedAt / forceUpdate / minVersionCode`；无已发布版本返回 404。
+- `GET /wallora-update/wallora-android.apk`：当前已发布版本 APK（`Cache-Control: no-store`）。
+- `GET /api/v1/app/releases/latest`：`ApiResponse` 包装的同款清单。
+- `GET /api/v1/app/releases/{id}/download`：指定历史版本 APK（不可变地址，`Cache-Control: public, max-age=86400, immutable`）。
+
+错误码：`46200` 参数不合法（非 APK / 版本号格式 / 超限）、`46400` 版本不存在或未发布、`46900` 版本冲突（重复或降级 `versionCode`、下线非当前版本）。

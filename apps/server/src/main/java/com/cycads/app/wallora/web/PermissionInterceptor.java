@@ -63,16 +63,18 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
         Set<String> owned = rolePermissionService.permissionsForRole(principal.role());
         for (String permission : required.value()) {
-            if (owned.contains(permission)) {
+            if (owned.contains(permission) && principal.allowsPermission(permission)) {
                 if (log.isTraceEnabled()) {
-                    log.trace("权限校验通过: {} {} userId={} role={} permission={}",
-                            request.getMethod(), uri, principal.userId(), principal.role(), permission);
+                    log.trace("权限校验通过: {} {} userId={} role={} tokenId={} permission={}",
+                            request.getMethod(), uri, principal.userId(), principal.role(),
+                            principal.tokenId(), permission);
                 }
                 return true;
             }
         }
-        log.warn("权限校验失败: {} {} userId={} role={} 需要={}",
-                request.getMethod(), uri, principal.userId(), principal.role(), String.join(" 或 ", required.value()));
+        log.warn("权限校验失败: {} {} userId={} role={} tokenId={} 需要={}",
+                request.getMethod(), uri, principal.userId(), principal.role(), principal.tokenId(),
+                String.join(" 或 ", required.value()));
         write(response, ErrorCode.FORBIDDEN, "缺少权限: " + String.join(" 或 ", required.value()));
         return false;
     }

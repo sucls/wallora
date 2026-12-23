@@ -219,12 +219,22 @@ function normalizeImageUrl(rawUrl) {
  */
 async function captureImageBytes(url) {
   const MAX_BYTES = 20 * 1024 * 1024;
+  const TIMEOUT_MS = 15000;
   const attempt = async (credentials) => {
-    const r = await fetch(url, { credentials });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const buf = await r.arrayBuffer();
-    if (buf.byteLength > MAX_BYTES) throw new Error("图片过大");
-    return { buf, type: r.headers.get("content-type") || "" };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      const r = await fetch(url, {
+        credentials,
+        signal: controller.signal,
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const buf = await r.arrayBuffer();
+      if (buf.byteLength > MAX_BYTES) throw new Error("图片过大");
+      return { buf, type: r.headers.get("content-type") || "" };
+    } finally {
+      clearTimeout(timer);
+    }
   };
   let got = null;
   try {
@@ -272,6 +282,16 @@ function imageFileName(url) {
   } catch (e) {
     return "image";
   }
+}
+
+/**
+ * 清理页面标题前缀：部分站点（如 X/Twitter）会把未读通知数拼在 document.title 开头，
+ * 例如 "(1) 用户名 (@handle) / X"；入库前去掉开头的括号数字（支持半角/全角括号与方括号）。
+ */
+function cleanPageTitle(raw) {
+  return String(raw || "")
+    .replace(/^\s*[(\[（【]\s*\d+\s*[)\]）】]\s*/, "")
+    .trim();
 }
 
 /**

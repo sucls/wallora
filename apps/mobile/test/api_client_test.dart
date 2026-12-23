@@ -17,6 +17,24 @@ http.Response _json(Object payload, [int status = 200]) {
   );
 }
 
+/// MockClient 只接受 http.Request，无法捕获 MultipartRequest；此处用 BaseClient 直接拦截 send。
+class _UploadClient extends http.BaseClient {
+  _UploadClient(this.handler);
+
+  final Future<http.Response> Function(http.BaseRequest request) handler;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final response = await handler(request);
+    return http.StreamedResponse(
+      http.ByteStream.fromBytes(response.bodyBytes),
+      response.statusCode,
+      headers: response.headers,
+      reasonPhrase: response.reasonPhrase,
+    );
+  }
+}
+
 const _tokens = AuthTokens(
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
@@ -141,5 +159,85 @@ void main() {
       () => api.categories(),
       throwsA(isA<ApiException>().having((e) => e.isNetworkError, 'isNetworkError', isTrue)),
     );
+  });
+
+  test('翻看队列与反馈映射到领域模型', () async {
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/v1/swipe/feed') {
+        return _json({
+          'code': 0,
+          'message': 'ok',
+          'data': {
+            'items': [
+              {
+                'id': 21,
+                'title': '星海',
+                'author': 'Wallora 用户 3',
+                'width': 1080,
+                'height': 1920,
+                'ratio': 1.7778,
+                'dominantColor': '#112233',
+                'categoryId': 11,
+                'imageUrl': '/files/orig.jpg',
+                'thumbUrl': '/files/thumb.jpg',
+                'blurDataUrl': 'data:image/jpeg;base64,AAAA',
+              },
+            ],
+            'nextCursor': '21',
+          },
+        });
+      }
+      return _json({'code': 0, 'message': 'ok', 'data': {'imageId': 21, 'action': 'like', 'favorited': true}});
+    });
+    final storage = MemoryTokenStorage();
+    await storage.saveTokens(_tokens);
+    final api = WalloraApi(ApiClient(baseUrl: 'http://example.test', storage: storage, httpClient: client));
+
+    final feed = await api.swipeFeed();
+    expect(feed.items.single.listImageUrl, '/files/thumb.jpg');
+    expect(feed.items.single.blurDataUrl, 'data:image/jpeg;base64,AAAA');
+    expect(feed.nextCursor, '21');
+    expect(await api.swipeFeedback(21, 'like'), isTrue);
+  });
+
+  test('投稿上传走 multipart 并携带登录态与授权字段', () async {
+    late http.MultipartRequest captured;
+    final client = _UploadClient((request) async {
+      captured = request as http.MultipartRequest;
+      return _json({
+        'code': 0,
+        'message': 'ok',
+        'data': {
+          'id': 7,
+          'userId': 9,
+          'title': '我的投稿',
+          'fileSize': 3,
+          'contentType': 'image/jpeg',
+          'sha256': 'abc',
+          'width': 800,
+          'height': 600,
+          'status': 'PENDING',
+        },
+      });
+    });
+    final storage = MemoryTokenStorage();
+    await storage.saveTokens(_tokens);
+    final api = WalloraApi(ApiClient(baseUrl: 'http://example.test', storage: storage, httpClient: client));
+
+    final result = await api.submitImage(
+      fileName: 'ugc.jpg',
+      bytes: [1, 2, 3],
+      title: '我的投稿',
+      categoryId: 12,
+      notes: '原创',
+    );
+
+    expect(result.status, 'PENDING');
+    expect(captured.headers['Authorization'], 'Bearer access-1');
+    expect(captured.fields['title'], '我的投稿');
+    expect(captured.fields['categoryId'], '12');
+    expect(captured.fields['notes'], '原创');
+    expect(captured.files.single.field, 'file');
+    expect(captured.files.single.filename, 'ugc.jpg');
   });
 }

@@ -2946,6 +2946,777 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 应用发布版本列表（按 versionCode 倒序，含历史版本） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 发布版本列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminAppReleaseListResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** 上传 APK 并登记版本（versionCode 必须严格递增；publish=true 时立即发布并归档旧版本） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /**
+                         * Format: binary
+                         * @description APK 文件
+                         */
+                        file: string;
+                        /** @example 0.1.9 */
+                        versionName: string;
+                        /**
+                         * Format: int64
+                         * @example 10
+                         */
+                        versionCode: number;
+                        /** @description 更新说明 */
+                        notes?: string;
+                        /**
+                         * @description 是否强制更新（新版客户端生效）
+                         * @default false
+                         */
+                        forceUpdate?: boolean;
+                        /**
+                         * Format: int64
+                         * @description 最低兼容 versionCode（0 表示不启用）
+                         * @default 0
+                         */
+                        minVersionCode?: number;
+                        /**
+                         * @description 是否立即发布；false 仅入库归档
+                         * @default true
+                         */
+                        publish?: boolean;
+                        /**
+                         * @description 发布渠道
+                         * @default default
+                         */
+                        channel?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 上传后的版本记录 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminAppReleaseResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/releases/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布指定版本（归档同渠道当前已发布版本） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 发布后的版本记录 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminAppReleaseResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/releases/{id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回滚到历史版本（等价于发布指定版本） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 回滚后的版本记录 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminAppReleaseResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/releases/{id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下线当前发布版本（客户端将不再收到更新提示） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 已下线 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/releases/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前已发布版本清单（无已发布版本时 404） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 版本清单 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppReleaseManifestResponse"];
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wallora-update/latest.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 兼容旧版 App 的平铺更新清单（与后端动态发布状态一致，非 ApiResponse 包装） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 版本清单（平铺 JSON） */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppReleaseManifest"];
+                    };
+                };
+                /** @description 当前无已发布版本 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/releases/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载指定历史版本 APK（不可变地址） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description APK 二进制流 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.android.package-archive": string;
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/swipe/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 翻看候选队列（过滤已反馈图片，按分类/标签偏好权重排序） */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 上一页最后一张图片 ID */
+                    cursor?: string;
+                    size?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 翻看卡片列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SwipeFeedResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/swipe/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交喜欢/不喜欢反馈（幂等 upsert；登录用户 like 时自动收藏） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SwipeFeedbackRequest"];
+                };
+            };
+            responses: {
+                /** @description 反馈结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SwipeFeedbackResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/swipe/feedback/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 撤回反馈（反向扣减偏好，仅撤销本次 like 自动创建的收藏） */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    imageId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 撤回成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoidResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的投稿列表（需登录账号，游客令牌不满足） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 投稿列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubmissionListResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** 上传图片投稿共享（先审后发；JPEG/PNG/WebP/GIF，最长边 >= 600px，单张 <= 20MB，每日 5 张） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /**
+                         * Format: binary
+                         * @description 图片文件
+                         */
+                        file: string;
+                        /** @description 投稿标题 */
+                        title: string;
+                        /**
+                         * Format: int64
+                         * @description 期望二级分类 ID
+                         */
+                        categoryId?: number;
+                        /** @description 投稿说明 / 授权声明 */
+                        notes?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 待审核投稿记录 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubmissionResponse"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/submissions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 撤回待审核投稿（删除存储对象；已审核投稿不可撤回） */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 撤回后的投稿记录 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubmissionResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 投稿审核队列（可按 status 筛选 PENDING/APPROVED/REJECTED/REVOKED） */
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 投稿列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubmissionListResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/submissions/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审核通过（创建公开图片并后台调度派生图，可修正分类与标题） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int64
+                         * @description 修正后的分类 ID
+                         */
+                        categoryId?: number;
+                        /** @description 修正后的标题 */
+                        title?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 已通过的投稿 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubmissionResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/submissions/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 驳回投稿（删除存储对象） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SubmissionReasonRequest"];
+                };
+            };
+            responses: {
+                /** @description 已驳回的投稿 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubmissionResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/submissions/{id}/takedown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下架已通过投稿（停用关联公开图片） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SubmissionReasonRequest"];
+                };
+            };
+            responses: {
+                /** @description 已下架的投稿 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubmissionResponse"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3986,6 +4757,140 @@ export interface components {
         };
         AdminHomeHeroSaveRequest: {
             imageIds: number[];
+        };
+        AppReleaseManifest: {
+            platform: string;
+            versionName: string;
+            /** Format: int64 */
+            versionCode: number;
+            /** @description 兼容旧版 App 的根路径地址 /wallora-update/wallora-android.apk */
+            apkUrl: string;
+            /** @description 当前版本不可变下载地址 */
+            downloadUrl: string;
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            notes: string;
+            publishedAt?: string | null;
+            forceUpdate: boolean;
+            /** Format: int64 */
+            minVersionCode: number;
+        };
+        AppReleaseManifestResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["AppReleaseManifest"];
+        };
+        AdminAppRelease: {
+            /** Format: int64 */
+            id: number;
+            platform: string;
+            channel: string;
+            versionName: string;
+            /** Format: int64 */
+            versionCode: number;
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            notes: string;
+            forceUpdate: boolean;
+            /** Format: int64 */
+            minVersionCode: number;
+            /** @enum {string} */
+            status: "PUBLISHED" | "ARCHIVED";
+            publishedAt?: string | null;
+            createdAt?: string | null;
+            apkUrl: string;
+            downloadUrl: string;
+        };
+        AdminAppReleaseResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["AdminAppRelease"];
+        };
+        AdminAppReleaseListResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["AdminAppRelease"][];
+        };
+        SwipeCardView: {
+            /** Format: int64 */
+            id: number;
+            title: string | null;
+            author?: string | null;
+            width: number | null;
+            height: number | null;
+            /** Format: double */
+            ratio: number;
+            dominantColor?: string | null;
+            /** Format: int64 */
+            categoryId?: number | null;
+            imageUrl: string;
+            thumbUrl?: string | null;
+            blurDataUrl?: string | null;
+        };
+        SwipeFeedView: {
+            items: components["schemas"]["SwipeCardView"][];
+            nextCursor?: string | null;
+        };
+        SwipeFeedResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["SwipeFeedView"];
+        };
+        SwipeFeedbackRequest: {
+            /** Format: int64 */
+            imageId: number;
+            /** @enum {string} */
+            action: "like" | "dislike";
+        };
+        SwipeFeedbackResult: {
+            /** Format: int64 */
+            imageId: number;
+            action: string;
+            favorited: boolean;
+        };
+        SwipeFeedbackResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["SwipeFeedbackResult"];
+        };
+        SubmissionView: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            userId: number;
+            title: string;
+            /** Format: int64 */
+            categoryId?: number | null;
+            notes?: string | null;
+            /** Format: int64 */
+            fileSize: number;
+            contentType: string;
+            sha256: string;
+            width: number;
+            height: number;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "REVOKED";
+            /** Format: int64 */
+            imageId?: number | null;
+            reviewReason?: string | null;
+            previewUrl?: string | null;
+            createdAt?: string | null;
+            reviewedAt?: string | null;
+        };
+        SubmissionResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["SubmissionView"];
+        };
+        SubmissionListResponse: {
+            code: number;
+            message: string;
+            data?: components["schemas"]["SubmissionView"][];
+        };
+        SubmissionReasonRequest: {
+            reason?: string;
         };
     };
     responses: {

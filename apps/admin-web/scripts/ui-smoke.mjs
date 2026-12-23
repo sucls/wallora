@@ -50,7 +50,7 @@ try {
   const statCards = await page.locator('.stat-card').count();
   const menuItems = await page.locator('.sider-menu .ant-menu-item').count();
   assert(statCards === 4, `工作台指标卡应为 4 张，实际 ${statCards}`);
-  assert(menuItems === 12, `侧栏菜单应有 12 项，实际 ${menuItems}`);
+  assert(menuItems === 14, `侧栏菜单应有 14 项，实际 ${menuItems}`);
   await page.screenshot({ path: shot('02-dashboard.png') });
 
   // 2. 图片库：网格、大图详情、批量栏与按图源弹窗
@@ -77,7 +77,7 @@ try {
   assert(imagesLayout.innerScrollable > 0, '图片库应只在内层区域滚动');
   await page.screenshot({ path: shot('03-images.png') });
 
-  await page.locator('.img-card', { hasText: '星河霓虹' }).first().click();
+  await page.locator('.img-card').first().click();
   await page.waitForSelector('.img-detail');
   await page.waitForFunction(() => {
     const img = document.querySelector('.img-detail-preview img');
@@ -217,7 +217,7 @@ try {
   await page.waitForSelector('h1#home-hero-title');
   await page.waitForSelector('.home-hero-slot');
   const heroSlots = await page.locator('.home-hero-slot').count();
-  assert(heroSlots === 3, `首屏精选应有 3 个槽位，实际 ${heroSlots}`);
+  assert(heroSlots >= 3, `首屏精选至少应有 3 个槽位，实际 ${heroSlots}`);
   await page.waitForSelector('.home-hero-slot.has-image img');
   assert(
     (await page.locator('.admin-page').innerText()).includes('展示规则'),
@@ -387,6 +387,21 @@ try {
   assert((await page.locator('.storage-mode-row .ant-segmented').count()) === 1, '存储页应提供存储模式切换');
   assert((await page.locator('.storage-card form').count()) === 1, '存储页应提供 S3 配置表单');
   await page.screenshot({ path: shot('17-storage.png') });
+
+  // 18. 投稿审核队列
+  await page.getByRole('menuitem', { name: /投稿审核/ }).click();
+  await page.waitForURL('**/content/submissions');
+  await page.waitForSelector('h1:has-text("投稿审核")');
+  const submissionsText = await page.locator('.admin-page').innerText();
+  await page.screenshot({ path: shot('18-submissions.png') });
+  assert(submissionsText.includes('投稿审核') && submissionsText.includes('状态筛选'), `投稿审核页应展示审核队列与状态筛选，实际：${submissionsText.slice(0, 200)}`);
+
+  // 19. 应用发布
+  await page.getByRole('menuitem', { name: /应用发布/ }).click();
+  await page.waitForURL('**/system/releases');
+  await page.waitForSelector('h1:has-text("应用发布")');
+  assert(await page.getByRole('button', { name: /上传 APK/ }).isVisible(), '应用发布页应有上传 APK 入口');
+  await page.screenshot({ path: shot('19-releases.png') });
 
   console.log('UI smoke 完成，截图目录：', outDir);
   if (consoleErrors.length > 0) {

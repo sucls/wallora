@@ -138,7 +138,34 @@ TOKEN=$(curl -s -X POST http://localhost:17080/api/v1/auth/register \
 curl -X POST http://localhost:17080/api/v1/favorites/72 -H "Authorization: Bearer $TOKEN"
 ```
 
-## 7. 本地测试素材
+## 7. 翻看反馈与用户投稿（V27 / V28）
+
+### 7.1 探探式「翻看」
+
+需要游客或登录令牌（`Authorization: Bearer <accessToken>`；游客令牌通过 `POST /api/v1/auth/guest` 获取，游客偏好按 `deviceFp` 隔离）。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/v1/swipe/feed?cursor=&size=10` | 遍历全部公开上架图片，页内按「未反馈优先 → 分类/标签偏好权重 → ID 倒序」排序；`size` 1–20；返回 `{ items, nextCursor }`，`nextCursor=null` 时客户端回卷第一页循环浏览 |
+| `POST` | `/api/v1/swipe/feedback` | `{ "imageId": 72, "action": "like"\|"dislike" }`；幂等 upsert，返回 `{ imageId, action, favorited }` |
+| `DELETE` | `/api/v1/swipe/feedback/{imageId}` | 撤回反馈，反向扣减偏好；仅撤销本次 like 自动创建的收藏，不误删原有收藏 |
+
+卡片字段与 `/api/v1/images` 一致（`id/title/author/width/height/ratio/dominantColor/categoryId/imageUrl/thumbUrl/blurDataUrl`），`imageUrl` 为原图 6 小时签名地址；移动端卡片优先加载 `thumbUrl`（960），详情点击再加载原图。偏好权重只作用于翻看队列，不影响公开列表与搜索排序。
+
+### 7.2 用户上传共享（UGC 投稿）
+
+**必须登录账号**（游客令牌返回 401），先审后发，默认 `PENDING` 不直接公开。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/v1/submissions` | 我的投稿列表，含状态与审核备注 |
+| `POST` | `/api/v1/submissions` | `multipart/form-data`：`file`、`title`（必填）、`categoryId`（可选）、`notes`（可选） |
+| `DELETE` | `/api/v1/submissions/{id}` | 撤回待审核投稿，删除存储对象；已通过投稿不可撤回（`42201`） |
+
+- 限制：JPEG / PNG / WebP / GIF，单张 ≤ 20 MB（`wallora.ugc.max-bytes`）、最长边 ≥ 600 px（`wallora.ugc.min-long-side`）、每日 ≤ 5 张（`wallora.ugc.daily-quota`，超出返回 `41002`）、SHA-256 去重（重复返回 `42201`）。
+- 不公开 EXIF/GPS；审核通过后创建 `cms_images`（`source=ugc`、`license=UGC 用户授权`、`rights_flags.ugcAuthorized=true`），再后台派生 `thumb` + `blur`。
+
+## 8. 本地测试素材
 
 `LocalSeedRunner` 由 `wallora.dev.seed.enabled=true`（环境变量 `WALLORA_SEED_LOCAL_ENABLED`）开启，
 默认关闭。它把 `data/seed/ai` 的本地测试图导入为已上架公开图片（来源 `local-ai`、许可 `本地测试素材（AI 生成）`、

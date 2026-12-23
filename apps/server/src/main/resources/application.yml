@@ -104,6 +104,16 @@ wallora:
     derivative-threads: ${WALLORA_INGEST_DERIVATIVE_THREADS:2}
     # 单次推送最大条目数（同时限制单批次最多处理的待处理条目数）：默认 200
     max-pushing-count: ${WALLORA_INGEST_MAX_PUSHING_COUNT:200}
+  release:
+    # 应用发布后台化：单包上限、历史版本保留数与默认渠道
+    max-bytes: ${WALLORA_RELEASE_MAX_BYTES:536870912}
+    max-history: ${WALLORA_RELEASE_MAX_HISTORY:20}
+    channel: ${WALLORA_RELEASE_CHANNEL:default}
+  ugc:
+    # 用户上传共享（先审后发）：每用户每日投稿上限、单张字节上限与最短边下限
+    daily-quota: ${WALLORA_UGC_DAILY_QUOTA:5}
+    max-bytes: ${WALLORA_UGC_MAX_BYTES:20971520}
+    min-long-side: ${WALLORA_UGC_MIN_LONG_SIDE:600}
     # 文件大小校验（ingest 校验组件 file-size 的默认值）：
     # min-file-bytes: 0          # 0 = 不限制最小
     # max-file-bytes: 20971520   # 20MB，防止超大原图撑爆存储

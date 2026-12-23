@@ -25,6 +25,14 @@ public final class PipelineException {
         return ErrorFactory.of(ErrorCode.NOT_FOUND, message, args);
     }
 
+    public static BusinessException conflict(String message, Object... args) {
+        return ErrorFactory.of(ErrorCode.UGC_CONFLICT, message, args);
+    }
+
+    public static BusinessException quotaExceeded(String message, Object... args) {
+        return ErrorFactory.of(ErrorCode.UGC_QUOTA_EXCEEDED, message, args);
+    }
+
     public static BusinessException sourceDisabled(String message, Object... args) {
         return ErrorFactory.of(ErrorCode.INGEST_SOURCE_DISABLED, message, args);
     }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
-import { ArrowRight, ChevronDown, Image as ImageIcon, LayoutGrid, Play, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronDown, Image as ImageIcon, LayoutGrid, Maximize2, Play, Sparkles } from 'lucide-react';
 import CategoryChips from '../components/CategoryChips';
 import MasonryGrid from '../components/MasonryGrid';
 import SkeletonGrid from '../components/SkeletonGrid';
@@ -15,7 +15,7 @@ const STAGE_EFFECTS = SCENES.map((scene) => scene.name);
 const STAGE_COUNT = SCENES.length;
 
 export default function HomePage() {
-  const { openImage } = useLightbox();
+  const { openImage, openImmersive } = useLightbox();
   const navigate = useNavigate();
   const heroSectionRef = useRef<HTMLElement>(null);
   const heroVisualRef = useRef<HTMLDivElement>(null);
@@ -172,6 +172,15 @@ export default function HomePage() {
               <LayoutGrid size={17} />
               开始探索
             </Link>
+            <button
+              type="button"
+              className="btn btn-ghost btn-lg"
+              disabled={heroImages.length === 0}
+              onClick={() => heroImages[0] && openImmersive(heroImages[0], heroImages)}
+            >
+              <Maximize2 size={17} />
+              沉浸看图
+            </button>
           </div>
           <div className="hero-stats">
             <div className="stat">
@@ -198,7 +207,7 @@ export default function HomePage() {
                 type="button"
                 className={`hero-card hero-card--${index}`}
                 style={{ ['--tint' as string]: image.dominantColor ?? '#1a1a2a' }}
-                onClick={() => openImage(image)}
+                onClick={() => openImage(image, heroImages)}
                 aria-label={`查看 ${image.title}`}
               >
                 <img
@@ -319,7 +328,7 @@ export default function HomePage() {
           </div>
         ) : (
           <>
-            <MasonryGrid images={images} onSelect={openImage} />
+            <MasonryGrid images={images} onSelect={(image) => openImage(image, images)} />
             <div ref={sentinelRef} className="load-sentinel" aria-hidden="true" />
             {imagesQuery.hasNextPage && (
               <div className="load-more">

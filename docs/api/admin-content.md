@@ -206,6 +206,19 @@
 - 展示规则：门户 PC 首页首屏版式固定 3 个槽位，只取列表前 3 张；APP 首页「编辑精选」横向条展示全部已配置图片。
 - 公开端 `GET /api/v1/home-hero` 返回按配置顺序的全部生效图片卡片数组（最多 10 张，与 `GET /api/v1/images` 的 item 同结构）：过滤掉已下架/私有图片；不足 3 张时用最新上架公开图片补齐到 3 张（PC 端自行只取前 3 张）。
 
+## 投稿审核队列（V28）
+
+管理端「内容管理 → 投稿审核」页，复用 `images:write` 权限点。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/admin/submissions?status=` | 投稿列表；`status` 可选 `PENDING` / `APPROVED` / `REJECTED` / `REVOKED` |
+| `POST` | `/api/admin/submissions/{id}/approve` | 可选 `{ "categoryId": 11, "title": "修正标题" }`；创建公开图片并事务提交后触发 `thumb` + `blur` 派生 |
+| `POST` | `/api/admin/submissions/{id}/reject` | 可选 `{ "reason": "…" }`；驳回并删除存储对象 |
+| `POST` | `/api/admin/submissions/{id}/takedown` | 可选 `{ "reason": "…" }`；仅已通过投稿可下架，停用关联公开图片 |
+
+`SubmissionView` 字段：`id, userId, title, categoryId, notes, fileSize, contentType, sha256, width, height, status, imageId, reviewReason, previewUrl, createdAt, reviewedAt`。状态不符返回 `42201`，投稿不存在返回 `404`。
+
 ## 权限与边界
 
 - 仅 `api` 层控制器可访问这些接口；首屏精选通过 `HomeHeroService` 读取/写入槽位并校验图片状态；`AdminImageService` 负责状态迁移、筛选与规则推荐，实体状态不得绕过领域方法；

@@ -92,8 +92,7 @@ class _SettingsPageState extends State<SettingsPage> {
         showAppMessage(context, '当前已是最新版本（${current.versionName}）');
         return;
       }
-      final origin = updateOriginUri(settings.apiBaseUrl).toString();
-      final apkUrl = resolveApiUrl(origin, info.apkUrl);
+      final apkUrl = resolveApiUrl(settings.apiBaseUrl, info.apkUrl);
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) {

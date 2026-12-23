@@ -1,5 +1,6 @@
 package com.cycads.app.wallora.web;
 
+import com.cycads.app.wallora.account.service.AccessTokenService;
 import com.cycads.app.wallora.account.service.TokenService;
 import com.cycads.app.wallora.common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletResponse;
@@ -39,6 +40,7 @@ import java.nio.charset.StandardCharsets;
 public class SecurityConfig {
 
     private final TokenService tokenService;
+    private final AccessTokenService accessTokenService;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -58,7 +60,7 @@ public class SecurityConfig {
                                 writeError(response, ErrorCode.UNAUTHORIZED))
                         .accessDeniedHandler((request, response, ex) ->
                                 writeError(response, ErrorCode.FORBIDDEN)))
-                .addFilterBefore(new JwtAuthFilter(tokenService), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthFilter(tokenService, accessTokenService), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 

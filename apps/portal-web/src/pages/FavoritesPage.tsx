@@ -88,7 +88,7 @@ export default function FavoritesPage() {
           <p className="result-count">
             共 <strong>{images.length}</strong> 张收藏
           </p>
-          <MasonryGrid images={images} onSelect={openImage} />
+          <MasonryGrid images={images} onSelect={(image) => openImage(image, images)} />
           {favoritesQuery.hasNextPage && (
             <div className="load-more">
               <button

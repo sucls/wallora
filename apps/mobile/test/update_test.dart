@@ -2,31 +2,57 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wallora_mobile/core/config/update_config.dart';
 import 'package:wallora_mobile/core/models/app_update_info.dart';
+import 'package:wallora_mobile/core/models/models.dart';
 import 'package:wallora_mobile/core/settings/app_settings.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('更新清单地址推导', () {
-    test('API 走 17xxx/80 端口时清单走同主机 80 端口', () {
+    test('跟随配置的服务端地址，保留端口与路径前缀', () {
       expect(
         updateManifestUri('http://192.168.0.100:17080').toString(),
-        'http://192.168.0.100/wallora-update/latest.json',
+        'http://192.168.0.100:17080/wallora-update/latest.json',
       );
       expect(
         updateManifestUri('http://192.168.0.100:17080/').toString(),
-        'http://192.168.0.100/wallora-update/latest.json',
+        'http://192.168.0.100:17080/wallora-update/latest.json',
+      );
+      expect(
+        updateManifestUri('http://192.168.0.100/wallora').toString(),
+        'http://192.168.0.100/wallora/wallora-update/latest.json',
+      );
+      expect(
+        updateManifestUri('http://192.168.0.100/wallora/').toString(),
+        'http://192.168.0.100/wallora/wallora-update/latest.json',
+      );
+      expect(
+        updateManifestUri('https://wallora.example.com:8443').toString(),
+        'https://wallora.example.com:8443/wallora-update/latest.json',
       );
     });
 
-    test('无端口与 https 地址也落在标准端口', () {
+    test('APK 地址同样跟随服务端地址前缀解析', () {
       expect(
-        updateOriginUri('http://127.0.0.1:17080').toString(),
-        'http://127.0.0.1',
+        resolveApiUrl(
+          'http://192.168.0.100/wallora',
+          '/wallora-update/wallora-android.apk',
+        ),
+        'http://192.168.0.100/wallora/wallora-update/wallora-android.apk',
       );
       expect(
-        updateManifestUri('https://wallora.example.com:8443/api').toString(),
-        'https://wallora.example.com/wallora-update/latest.json',
+        resolveApiUrl(
+          'http://192.168.0.100:17080',
+          '/wallora-update/wallora-android.apk',
+        ),
+        'http://192.168.0.100:17080/wallora-update/wallora-android.apk',
+      );
+      expect(
+        resolveApiUrl(
+          'http://192.168.0.100/wallora',
+          'https://cdn.example.com/wallora.apk',
+        ),
+        'https://cdn.example.com/wallora.apk',
       );
     });
   });

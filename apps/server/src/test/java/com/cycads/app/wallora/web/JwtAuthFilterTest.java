@@ -2,6 +2,7 @@ package com.cycads.app.wallora.web;
 
 import com.cycads.app.wallora.account.security.AuthContext;
 import com.cycads.app.wallora.account.security.AuthPrincipal;
+import com.cycads.app.wallora.account.service.AccessTokenService;
 import com.cycads.app.wallora.account.service.AuthProperties;
 import com.cycads.app.wallora.account.service.TokenService;
 import jakarta.servlet.FilterChain;
@@ -14,9 +15,13 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * JwtAuthFilter 只做认证：解析令牌 → 写入 AuthContext 与 SecurityContext（ROLE_ 权限）。
@@ -109,6 +114,42 @@ class JwtAuthFilterTest {
         });
 
         assertThat(authoritySeen.get()).isEqualTo("ROLE_USER");
+    }
+
+    @Test
+    void personalAccessTokenPopulatesScopedPrincipal() throws Exception {
+        AccessTokenService accessTokenService = mock(AccessTokenService.class);
+        AuthPrincipal pat = new AuthPrincipal(1L, null, "admin", Set.of("ingest:run"), 7L);
+        when(accessTokenService.authenticate("wlr_pat_valid")).thenReturn(Optional.of(pat));
+        JwtAuthFilter patFilter = new JwtAuthFilter(tokenService, accessTokenService);
+        AtomicReference<AuthPrincipal> seen = new AtomicReference<>();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/admin/push");
+        request.addHeader("Authorization", "Bearer wlr_pat_valid");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        patFilter.doFilter(request, response, (req, res) -> seen.set(AuthContext.current().orElse(null)));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(seen.get()).isEqualTo(pat);
+        assertThat(seen.get().isPersonalAccessToken()).isTrue();
+        assertThat(seen.get().scopes()).containsExactly("ingest:run");
+        assertThat(AuthContext.current()).isEmpty();
+    }
+
+    @Test
+    void invalidPersonalAccessTokenIsAnonymous() throws Exception {
+        AccessTokenService accessTokenService = mock(AccessTokenService.class);
+        when(accessTokenService.authenticate("wlr_pat_invalid")).thenReturn(Optional.empty());
+        JwtAuthFilter patFilter = new JwtAuthFilter(tokenService, accessTokenService);
+        AtomicReference<AuthPrincipal> seen = new AtomicReference<>();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/auth/me");
+        request.addHeader("Authorization", "Bearer wlr_pat_invalid");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        patFilter.doFilter(request, response, (req, res) -> seen.set(AuthContext.current().orElse(null)));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(seen.get()).isNull();
     }
 
     @Test

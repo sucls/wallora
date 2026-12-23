@@ -415,10 +415,15 @@ async function scanPageImages(options = {}) {
   const rawItems = [];
   const seen = new Set();
   const startedAt = Date.now();
+  let scrollTargetElement = null;
   const runId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const cleanTitle = (raw) =>
+    String(raw || "")
+      .replace(/^\s*[(\[（【]\s*\d+\s*[)\]）】]\s*/, "")
+      .trim();
   const cancelledResult = () => ({
     pageUrl: location.href,
-    pageTitle: document.title,
+    pageTitle: cleanTitle(document.title),
     items: [],
     truncated: false,
     cancelled: true,
@@ -457,8 +462,23 @@ async function scanPageImages(options = {}) {
     if (url.length > 4000) return;
     if (seen.has(url)) return;
     seen.add(url);
-    const scrollX = window.scrollX || 0;
-    const scrollY = window.scrollY || 0;
+    let top = Number.MAX_SAFE_INTEGER;
+    let left = Number.MAX_SAFE_INTEGER;
+    if (rect) {
+      if (scrollTargetElement) {
+        // 内部滚动容器：使用相对容器内容的绝对坐标，跨分段滚动保持稳定排序
+        const containerRect = scrollTargetElement.getBoundingClientRect();
+        top =
+          rect.top - containerRect.top + (scrollTargetElement.scrollTop || 0);
+        left =
+          rect.left -
+          containerRect.left +
+          (scrollTargetElement.scrollLeft || 0);
+      } else {
+        top = rect.top + (window.scrollY || 0);
+        left = rect.left + (window.scrollX || 0);
+      }
+    }
     rawItems.push({
       url,
       alt: (alt || "").trim().slice(0, 200),
@@ -467,8 +487,8 @@ async function scanPageImages(options = {}) {
       renderedWidth: Math.round(rect ? rect.width : 0),
       renderedHeight: Math.round(rect ? rect.height : 0),
       kind,
-      top: rect ? rect.top + scrollY : Number.MAX_SAFE_INTEGER,
-      left: rect ? rect.left + scrollX : Number.MAX_SAFE_INTEGER,
+      top,
+      left,
       seq: rawItems.length,
     });
   };
@@ -518,14 +538,7 @@ async function scanPageImages(options = {}) {
     });
   };
 
-  collectImages();
-  collectBackgrounds();
   const doc = document.scrollingElement || document.documentElement;
-  const originalX = window.scrollX || 0;
-  const originalY = window.scrollY || 0;
-  const stepPx = Math.max(240, Math.round(window.innerHeight * 0.85));
-  const maxDuration = 15000;
-  const maxSteps = 300;
   const scrollTo = (left, top) => {
     try {
       window.scrollTo({ left, top, behavior: "instant" });
@@ -534,67 +547,208 @@ async function scanPageImages(options = {}) {
     }
   };
 
-  // 初次扫描从页面顶部开始（无论用户当前停在页面哪里），逐段向下滚动触发懒加载；
-  // 继续扫描从上次扫描最后视口的顶部接续（保留一屏重叠避免漏图）；
-  // fromCurrent 从页面当前滚动位置开始向下扫描（适合无限滚动页面刷新后手动滚回原位置接着采集）。
-  // 结束后恢复原滚动位置。
+  // 查找页面内部的滚动容器：pd.qq.com 等 SPA 页面 html/body 不滚动（无滚动条），
+  // 内容放在内部 overflow-y: auto/scroll 的容器里；此时自动分段扫描应滚动该容器。
+  const findInnerScrollContainer = () => {
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    if (vw <= 0 || vh <= 0) return null;
+    let best = null;
+    let bestScore = 0;
+    for (const el of document.querySelectorAll("*")) {
+      if (!el || el === doc || el === document.documentElement) {
+        continue;
+      }
+      const tag = el.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        tag === "IFRAME"
+      ) {
+        continue;
+      }
+      const clientH = el.clientHeight;
+      const clientW = el.clientWidth;
+      if (clientH < 120 || clientW < 120) continue;
+      const sh = el.scrollHeight;
+      if (sh <= clientH + 8) continue;
+      const style = getComputedStyle(el);
+      const overflowY = style.overflowY;
+      const nativeOverflow =
+        overflowY === "auto" ||
+        overflowY === "scroll" ||
+        overflowY === "overlay";
+      // 有些虚拟列表容器用 overflow: hidden 隐藏滚动条，仍可通过 scrollTop 编程滚动
+      const hiddenOverflow = overflowY === "hidden" && sh - clientH >= 200;
+      if (!nativeOverflow && !hiddenOverflow) {
+        continue;
+      }
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        Number(style.opacity) === 0
+      ) {
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      const visibleW = Math.max(
+        0,
+        Math.min(rect.right, vw) - Math.max(rect.left, 0),
+      );
+      const visibleH = Math.max(
+        0,
+        Math.min(rect.bottom, vh) - Math.max(rect.top, 0),
+      );
+      if (visibleW < 80 || visibleH < 80) continue;
+      let imgCount = 0;
+      try {
+        imgCount = el.querySelectorAll("img").length;
+      } catch (e) {
+        imgCount = 0;
+      }
+      const range = Math.min(sh - clientH, 20000);
+      const score =
+        visibleW * visibleH + Math.min(imgCount, 40) * 60000 + range * 20;
+      if (score > bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    }
+    return best;
+  };
+
+  const htmlOverflowY = getComputedStyle(document.documentElement).overflowY;
+  const bodyOverflowY = document.body
+    ? getComputedStyle(document.body).overflowY
+    : "";
+  const windowOverflowLocked =
+    htmlOverflowY === "hidden" ||
+    htmlOverflowY === "clip" ||
+    bodyOverflowY === "hidden" ||
+    bodyOverflowY === "clip";
+  const windowScrollable =
+    !windowOverflowLocked && doc.scrollHeight > window.innerHeight + 8;
+  const innerContainer = windowScrollable ? null : findInnerScrollContainer();
+  const useInnerScroll = Boolean(innerContainer);
+  scrollTargetElement = innerContainer || null;
+  const getScrollHeight = () =>
+    useInnerScroll ? innerContainer.scrollHeight : doc.scrollHeight;
+  const getViewportHeight = () =>
+    useInnerScroll ? innerContainer.clientHeight : window.innerHeight;
+  const getScrollTop = () =>
+    useInnerScroll ? innerContainer.scrollTop : window.scrollY || 0;
+  const applyScrollTop = (top) => {
+    if (useInnerScroll) {
+      try {
+        innerContainer.scrollTo({
+          left: innerContainer.scrollLeft || 0,
+          top,
+          behavior: "instant",
+        });
+      } catch (e) {
+        innerContainer.scrollTop = top;
+      }
+    } else {
+      scrollTo(0, top);
+    }
+  };
+
+  const originalX = window.scrollX || 0;
+  const originalY = getScrollTop();
+  const viewportHeight = getViewportHeight();
+  const stepPx = Math.max(240, Math.round(viewportHeight * 0.85));
+  const maxDuration = 15000;
+  const maxSteps = 300;
+  collectImages();
+  collectBackgrounds();
+
+  // 初次扫描（重扫）从页面顶部开始，结束后恢复原滚动位置；
+  // 继续扫描从上次扫描最后视口的顶部接续向下；
+  // fromCurrent（从此处扫）从页面当前滚动位置开始向下扫描。
+  // 继续扫描与从此处扫结束后停留在本次扫描到的位置（不跳回起点），方便确认方向并接着向下扫。
   const fromCurrent = Boolean(options && options.fromCurrent);
   const resumeFrom =
     !fromCurrent && options && Number(options.resumeFrom) > 0
       ? Number(options.resumeFrom)
       : 0;
-  const maxInitialY = Math.max(0, doc.scrollHeight - window.innerHeight);
+  const keepScrollPosition = fromCurrent || resumeFrom > 0;
+  const maxInitialY = Math.max(0, getScrollHeight() - viewportHeight);
   let initialY = 0;
   if (fromCurrent) {
     initialY = Math.max(0, Math.min(Math.round(originalY), maxInitialY));
   } else if (resumeFrom > 0) {
     initialY = Math.max(
       0,
-      Math.min(Math.floor(resumeFrom - window.innerHeight), maxInitialY),
+      Math.min(Math.floor(resumeFrom - viewportHeight), maxInitialY),
     );
   }
   let reachedBottom = false;
   let stoppedByTime = false;
-  scrollTo(0, initialY);
+  applyScrollTop(initialY);
   await sleep(resumeFrom > 0 || fromCurrent ? 160 : 140);
   if (isCancelled()) return cancelledResult();
   collectImages();
   let y = initialY;
   let step = 0;
-  while (step < maxSteps) {
-    if (isCancelled()) return cancelledResult();
-    const maxY = Math.max(0, doc.scrollHeight - window.innerHeight);
-    if (y >= maxY) {
-      reachedBottom = true;
-      break;
+  const scanDown = async () => {
+    while (step < maxSteps) {
+      if (isCancelled()) return false;
+      const maxY = Math.max(0, getScrollHeight() - viewportHeight);
+      if (y >= maxY) return true;
+      if (Date.now() - startedAt >= maxDuration) {
+        stoppedByTime = true;
+        return false;
+      }
+      y = Math.min(maxY, y + stepPx);
+      applyScrollTop(y);
+      await sleep(120);
+      if (isCancelled()) return false;
+      collectImages();
+      step++;
     }
-    if (Date.now() - startedAt >= maxDuration) {
-      stoppedByTime = true;
-      break;
-    }
-    y = Math.min(maxY, y + stepPx);
-    scrollTo(0, y);
-    await sleep(120);
-    if (isCancelled()) return cancelledResult();
-    collectImages();
-    step++;
-  }
+    return false;
+  };
+  reachedBottom = await scanDown();
   if (isCancelled()) return cancelledResult();
-  if (!reachedBottom) {
-    const maxY = Math.max(0, doc.scrollHeight - window.innerHeight);
-    if (!stoppedByTime && y >= maxY) reachedBottom = true;
+  if (reachedBottom && getScrollHeight() > viewportHeight) {
+    // 已到底部：等待懒加载/无限滚动/虚拟列表追加新内容（连续两次高度不变才认为到底）；
+    // 若可滚动高度继续增长则接着向下扫描（受 15 秒 / 300 段上限约束）。
+    let stableChecks = 0;
+    for (;;) {
+      if (step >= maxSteps || Date.now() - startedAt >= maxDuration) break;
+      const beforeHeight = getScrollHeight();
+      await sleep(400);
+      if (isCancelled()) return cancelledResult();
+      collectImages();
+      const afterHeight = getScrollHeight();
+      if (afterHeight <= beforeHeight + 8) {
+        stableChecks++;
+        if (stableChecks >= 2) break;
+        continue;
+      }
+      stableChecks = 0;
+      reachedBottom = false;
+      reachedBottom = await scanDown();
+      if (isCancelled()) return cancelledResult();
+      if (!reachedBottom) break;
+    }
   }
-  if (reachedBottom && doc.scrollHeight > window.innerHeight) {
-    // 已到底部：稍等懒加载补齐后再收集一次
-    await sleep(200);
-    if (isCancelled()) return cancelledResult();
-    collectImages();
+  if (!reachedBottom) {
+    const maxY = Math.max(0, getScrollHeight() - viewportHeight);
+    if (!stoppedByTime && y >= maxY) reachedBottom = true;
   }
   collectBackgrounds();
   if (isCancelled()) return cancelledResult();
-  const totalHeight = Math.max(doc.scrollHeight, window.innerHeight);
-  const scannedUntil = Math.min(totalHeight, y + window.innerHeight);
-  scrollTo(originalX, originalY);
+  const totalHeight = Math.max(getScrollHeight(), viewportHeight);
+  const scannedUntil = Math.min(totalHeight, y + viewportHeight);
+  if (!keepScrollPosition) {
+    if (useInnerScroll) {
+      applyScrollTop(originalY);
+    } else {
+      scrollTo(originalX, originalY);
+    }
+  }
   try {
     if (window.__walloraActiveScanId === runId) {
       delete window.__walloraActiveScanId;
@@ -615,11 +769,12 @@ async function scanPageImages(options = {}) {
     .map(({ top, left, seq, ...item }) => item);
   return {
     pageUrl: location.href,
-    pageTitle: document.title,
+    pageTitle: cleanTitle(document.title),
     items,
     truncated: !reachedBottom,
     totalHeight: Math.round(totalHeight),
     scannedUntil: Math.round(scannedUntil),
+    scrollMode: useInnerScroll ? "inner" : "window",
   };
 }
 
@@ -639,8 +794,8 @@ async function scan(options = {}) {
   clearResult();
   if (appendMode) {
     els.pageSummary.textContent = continueScan
-      ? "正在继续扫描页面图片…"
-      : "正在从此处扫描页面图片…";
+      ? "正在继续向下扫描页面图片…"
+      : "正在从此处向下扫描页面图片…";
   } else {
     state.images = [];
     state.filtered = [];
@@ -704,18 +859,21 @@ async function scan(options = {}) {
       const existing = new Set(state.images.map((item) => item.url));
       const additions = incoming.filter((item) => !existing.has(item.url));
       state.images = state.images.concat(additions);
-      state.pageTitle = data.pageTitle || state.pageTitle || "";
+      state.pageTitle =
+        cleanPageTitle(data.pageTitle || "") || state.pageTitle || "";
       applyFilters();
-      const modeLabel = continueScan ? "继续扫描" : "从此处扫描";
+      const modeLabel = continueScan ? "继续向下扫描" : "从此处向下扫描";
       const addedNote =
         additions.length > 0
           ? `，新增 ${additions.length} 张`
           : "，没有发现新图片";
-      const reachedNote = data.truncated ? "" : "，已到页面底部";
+      const reachedNote = data.truncated
+        ? "，已停在扫描位置，可继续向下扫"
+        : "，已到页面底部";
       showResult(`${modeLabel}完成${addedNote}${reachedNote}`, "ok");
     } else {
       state.pageUrl = data.pageUrl;
-      state.pageTitle = data.pageTitle || "";
+      state.pageTitle = cleanPageTitle(data.pageTitle || "");
       state.images = incoming;
       // 同一页面重新扫描时保留仍存在的勾选项（失败条目可直接重试推送）；切换页面则清空。
       const nextSelected = new Set();
@@ -732,7 +890,7 @@ async function scan(options = {}) {
     if (token !== scanToken) return;
     if (appendMode && state.images.length > 0) {
       updateSummary();
-      const modeLabel = continueScan ? "继续扫描" : "从此处扫描";
+      const modeLabel = continueScan ? "继续向下扫描" : "从此处向下扫描";
       showResult(`${modeLabel}失败：${e.message || e}`, "error");
     } else {
       state.images = [];
@@ -1339,6 +1497,51 @@ async function saveSelectedLocal() {
 
 // ------------------------------------------------------------------ 推送
 
+const CAPTURE_CONCURRENCY = 6;
+
+/**
+ * 并发在页面上下文抓取图片字节（单张失败自动回退 URL 模式），返回 index -> 文件 的 Map。
+ * 逐张串行抓取 100 张会非常慢，并发上限 6 可显著缩短推送前耗时，并持续更新进度。
+ */
+async function capturePickedFiles(picked, tabId) {
+  const files = new Map();
+  const total = picked.length;
+  if (total === 0) return files;
+  let nextIndex = 0;
+  let done = 0;
+  const worker = async () => {
+    while (nextIndex < total) {
+      const i = nextIndex++;
+      const item = picked[i];
+      let captured = null;
+      try {
+        const results = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: captureImageBytes,
+          args: [item.url],
+        });
+        captured = results && results[0] ? results[0].result : null;
+      } catch (e) {
+        captured = null;
+      }
+      if (captured && captured.base64) {
+        files.set(i, {
+          bytes: base64ToBytes(captured.base64),
+          type: captured.contentType || guessImageType(item.url),
+          name: imageFileName(item.url),
+        });
+      }
+      done++;
+      if (done === total || done % 5 === 0) {
+        showResult(`正在抓取图片字节 ${done}/${total}…`, "");
+      }
+    }
+  };
+  const concurrency = Math.min(CAPTURE_CONCURRENCY, total);
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  return files;
+}
+
 async function pushSelected() {
   if (state.busy || state.selected.size === 0) {
     if (state.selected.size === 0) showResult("请先勾选要推送的图片", "warn");
@@ -1376,28 +1579,11 @@ async function pushSelected() {
       capturedAt,
       extensionVersion: version,
     }));
-    const files = new Map();
-    for (let i = 0; i < picked.length; i++) {
-      const item = picked[i];
-      let captured = null;
-      try {
-        const results = await chrome.scripting.executeScript({
-          target: { tabId: state.tabId },
-          func: captureImageBytes,
-          args: [item.url],
-        });
-        captured = results && results[0] ? results[0].result : null;
-      } catch (e) {
-        captured = null;
-      }
-      if (captured && captured.base64) {
-        files.set(i, {
-          bytes: base64ToBytes(captured.base64),
-          type: captured.contentType || guessImageType(item.url),
-          name: imageFileName(item.url),
-        });
-      }
-    }
+    const files = await capturePickedFiles(picked, state.tabId);
+    showResult(
+      `正在上传并入库 ${picked.length} 张图片（服务端处理中，请稍候）…`,
+      "",
+    );
     const data = await postPush(
       state.settings.serverUrl,
       state.settings.token,

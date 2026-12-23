@@ -2,6 +2,114 @@
 
 > 只保留里程碑与对使用 / 架构有影响的变更；逐次微调的完整过程见 git 提交记录。
 
+## 2026-12-23 · 发布脚本自动递增版本号（免手改 pubspec.yaml）
+
+- `tools/publish-mobile-update.mjs` 的 `--build` 现在会先查询后台当前同渠道最大 `versionCode`，自动将 `apps/mobile/pubspec.yaml` 的 `version` 补丁号与 `versionCode` 各 +1 并写回（如 `0.1.10+11` → `0.1.11+12`），再构建与上传，保证 APK 内部版本与后台一致；发布只需 `node tools/publish-mobile-update.mjs --build --notes "本次更新说明"`。
+- 新增 `--bump patch|build|none`、`--version x.y.z+code`、`--dry-run`（预览版本计划，不写文件/不构建/不上传）；省略 `--build` 时不自动递增并校验版本高于后台最大版本。
+- `.env` / `.env.example` 补 `WALLORA_FLUTTER`、`WALLORA_API_BASE`（`--build` 注入 `--dart-define`，保证全新安装默认地址正确）；同步更新 `docs/development/mobile-debugging.md`、`apps/mobile/README.md`、`docs/architecture/ADR-010-app-release-backend.md`；`node --check` 与 `--dry-run` 各模式验证通过。
+
+## 2026-12-23 · 安卓 0.1.10 (11)：翻看卡片自然倾斜 + 后台更新流程端到端验证
+
+- **卡片倾斜**：`swipe_page.dart` 按图片 ID 生成稳定的基础倾角（约 ±2.2°～4°），前景卡静止时即带自然倾斜，拖拽时叠加顺/逆时针偏转；后排卡在基础倾角上逐层错开（±1.3°/2.5°），切换卡片随 220ms 动画平滑过渡。
+- **发布与更新**：`pubspec.yaml` 升至 `0.1.10+11`，经 `tools/publish-mobile-update.mjs` 唯一后台入口发布（debug 签名，与真机已装包一致），清单与 APK 由 `/wallora/wallora-update/*` 单条 nginx 反代提供。
+- **真机验证**：设置页「检查更新」→ 弹窗（0.1.9(10) → 0.1.10(11)、161 MB、SHA-256、更新说明）→「下载并安装」→ 系统 `DownloadManager` 下载完成自动调起 MIUI 安装器 → 覆盖安装成功；启动后账号/服务端地址/收藏保留，翻看页正卡与后排卡倾斜层次生效，切换卡片倾角随 ID 变化。
+
+## 2026-12-23 · 管理端「应用发布 / 访问凭证」弹窗布局优化
+
+- 上传 APK 弹窗与生成访问凭证弹窗宽度加宽至 820px 并居中；版本名/版本号、渠道/最低兼容版本、备注/有效期等输入项改为两列布局。
+- 弹窗主体设置 `maxHeight: calc(100vh - 210px)` + 内部纵向滚动，底部按钮固定；解决内容超出视口时滚动条出现在弹窗外层（`.ant-modal-wrap`/全局）的问题。
+- headless 验证 1366×600 下：两个弹窗宽度约 820px、弹窗主体内部滚动（releases 546/390、tokens 802/390）、外层 wrap 与页面均无滚动条。
+
+## 2026-12-23 · 翻看浏览优化：三层卡片层次感 + 全库循环浏览
+
+- **后端队列口径调整**：`SwipeService.feed` 不再硬过滤已反馈图片，改为按 ID 降序逐页遍历全部公开上架图片；每页内按「未反馈优先 → 偏好得分降序 → ID 降序」软排序，游标取本页窗口末 ID，不跳图、不漏图；翻到库底后客户端自动回卷第一页，不再出现「这一批已看完」终态。偏好权重仍只作用于翻看队列。
+- **卡片层次感**：`swipe_page.dart` 改为 3 层错落堆叠（顶部露出、逐层缩小/倾斜/压暗），前景卡叠加模糊放大衬底 + 完整 `contain` 主图 + 独立浅色信息栏（标题/尺寸/作者），左右滑印章随拖拽进度渐显。
+- **自动续接**：队列低于 4 张时提前拉取下一页并去重追加；游标到底自动回卷第一页循环，仅当图库确实为空时才显示「暂无可翻看的图片」。
+- **测试**：`SwipeServiceTest` 更新为「已反馈仍可出现、未反馈优先、游标按窗口末推进不跳图」并新增分页用例；`flutter analyze` 零问题、`flutter test` 29/29 通过。
+
+## 2026-12-23 · 个人访问凭证（Personal Access Token，ADR-011 / V29）
+
+- **数据与安全**：新增 `sys_access_tokens`（V29），凭证格式 `wlr_pat_<43位Base64URL>`，只保存 SHA-256 哈希与展示前缀，明文仅在生成时返回一次；支持备注、有效期（7/30/90/365 天或永不过期，默认 90 天）、scopes 权限范围、吊销与最近使用时间（1 分钟节流更新）。
+- **鉴权接入**：`JwtAuthFilter` 识别 `wlr_pat_` 前缀走 `AccessTokenService.authenticate`，其余 Bearer 仍按原 JWT；`AuthPrincipal` 增加 scopes/tokenId，`PermissionInterceptor` 按「角色权限 ∩ 凭证 scopes」校验；`AuthService.me` 返回的权限同步按 scopes 裁剪；普通登录 JWT 与游客流程保持兼容。
+- **接口与管理端**：`GET/POST /api/v1/auth/access-tokens`、`GET /api/v1/auth/access-tokens/scopes`、`DELETE /api/v1/auth/access-tokens/{id}`（仅 JWT 登录会话可管理自己的凭证，PAT 不可管理）；管理端新增「系统管理 → 访问凭证」页（GitHub Classic PAT 风格：备注、有效期、按权限分组的 scopes、Chrome 扩展推送 `ingest:run` / APK 发布 `releases:manage` 快捷预设、一次性展示完整凭证、列表状态与吊销）。
+- **扩展与脚本**：Chrome 扩展设置改为「访问凭证」并提示用 `wlr_pat_` 凭证（版本 0.5.16，请求协议不变）；`tools/publish-mobile-update.mjs` 的 `--token` / `WALLORA_ADMIN_TOKEN` 可直接传 PAT；`docs/api/auth.md`、`docs/architecture/ADR-011-personal-access-tokens.md`、扩展 README、`.env.example` 同步更新。
+- **验证**：新增 `AccessTokenServiceTest`（7 项）、`AccessTokenControllerTest`（6 项）、`PermissionInterceptorTest`（4 项）与 `JwtAuthFilterTest` PAT 用例；`flutter analyze`、移动端更新测试、admin-web 构建、发布脚本语法检查通过。
+
+## 2026-12-23 · nginx 统一为单条 `/wallora/` 代理
+
+- **配置简化**：`deploy/nginx-wallora.conf`、本机 `nginx.conf` 与 `conf/wallora-lan.conf` 去掉 `/wallora-update/` 原样反代与 `/wallora/` 服务自述 JSON，Wallora 只保留 `location = /wallora { return 301 /wallora/; }` 与 `location /wallora/ { proxy_pass http://127.0.0.1:17080/; ... }` 一条代理；API、更新清单、APK 下载与上传全部走这一条。
+- **影响**：清单与安装包仍按 App 服务端基址拼接（`/wallora/wallora-update/...`），去前缀后命中后端 `/wallora-update/...`，新包检查更新不受影响；不再单独代理根路径 `/wallora-update/`，硬编码该根路径的旧版 App（0.1.8 及更早）不会收到更新提示。
+- **验证**：两份 nginx 配置 `nginx -t` 通过；17088 备用网关已重载，`/wallora/wallora-update/latest.json` 与 APK 均 200，根路径 `/wallora-update/latest.json` 返回 404；80 端口系统服务需管理员执行 `Restart-Service nginx` 后生效。
+
+## 2026-12-23 · Chrome 扩展 0.5.15（支持 SPA 内部滚动容器扫描，修复 pd.qq.com 扫不全）
+
+- **原因**：`pd.qq.com` 等 SPA 页面 `html/body` 不产生窗口滚动条，内容在内部 `overflow-y: auto/scroll` 容器中且常为虚拟列表；旧扫描只用 `document.scrollingElement.scrollHeight` 与 `window.scrollTo`，会立即判定“已到底部”，只收集当前已挂载/已加载的图片，手动滑动后也无法从内部容器继续扫描。
+- **修复**：`scanPageImages` 在窗口不可滚动（含 `html/body` overflow hidden）时自动查找内部可滚动容器（支持 `auto/scroll/overlay` 与隐藏滚动条的 `overflow: hidden`），按容器 `scrollTop / clientHeight / scrollHeight` 分段下滚并逐段收集；内部坐标换算为相对容器内容的绝对位置保证排序稳定；`继续` / `从此处扫` 复用容器坐标，重扫后恢复容器原滚动位置。到达底部后连续等待懒加载/无限滚动（连续两次高度不变才判定到底），若高度增长继续向下扫描，仍未结束则标记截断并显示「继续」。
+- **测试**：新增 headless 模拟（无窗口滚动条 + 虚拟列表卸载离屏节点 + 延迟加载更多）：重扫收集全部 10 张并恢复容器滚动位置、从此处扫从容器当前位置向下并停在底部、继续扫描按容器坐标接续、底部分批追加内容可继续收集；原有窗口滚动、布局、面板、推送并发、清除结果等全部回归测试通过。
+
+## 2026-12-23 · 发布与更新收口：去掉 nginx 静态 APK 线
+
+- **唯一发布链路**：`tools/publish-mobile-update.mjs` 移除 `--out` / `WALLORA_UPDATE_DIR` 静态目录模式与本地 SHA-256 计算，只保留后台「应用发布」上传；上传文件名带 `版本名+versionCode`（如 `wallora-0.1.9+10.apk`），支持 `WALLORA_FLUTTER` 指定 Flutter 可执行文件。
+- **nginx 反代收敛**：`deploy/nginx-wallora.conf` 与本机 `nginx.conf`、`wallora-lan.conf` 移除 `html/wallora-update/` 静态目录托管，统一经 `/wallora/` 去前缀反代（覆盖 API、更新清单/APK 与管理端 APK 上传，`client_max_body_size 600m`）；后续进一步简化为单条 `/wallora/` 规则（见当日「nginx 统一为单条 /wallora/ 代理」）。
+- **移动端清理**：移除 `update_config.dart` 遗留的 80 端口 `updateOriginUri` 死代码；`AppUpdateInfo` 注释改为后台发布清单。清单与 APK 地址仍按设置页服务端基址拼接（保留端口与 `/wallora` 前缀）。
+- **文档同步**：`docs/product/plan.md`（最终落地口径与宽松校验说明）、`docs/development/mobile-debugging.md`、`docs/architecture/ADR-010-app-release-backend.md`、`apps/mobile/README.md`。
+- **已生效**：本机 nginx 80 已加载该阶段配置并删除 `html/wallora-update/` 旧静态目录；`/wallora/wallora-update/latest.json` 返回后台动态清单（0.1.9 / 10），APK 下载 200。
+
+## 2026-12-23 · 移动端检查更新地址跟随服务端基址 + APK 一键构建提交
+
+- **移动端检查更新**：`update_config.dart` 的清单地址改为跟随用户配置的服务端基址（保留端口与 `/wallora` 路径前缀），例如基址 `http://192.168.0.100/wallora` → `.../wallora/wallora-update/latest.json`，基址 `http://127.0.0.1:17080` → `.../wallora-update/latest.json`；APK 地址同样用 `resolveApiUrl(apiBaseUrl, apkUrl)` 拼接，不再假设必须走同主机 80/443 的标准端口，设置页点击「检查更新」后可直接调用后台发布接口获取清单并下载安装。
+- **一键提交 APK**：`tools/publish-mobile-update.mjs` 默认走后台「应用发布」接口（默认 `http://127.0.0.1:17080`，可用 `--api`/`WALLORA_UPDATE_API` 覆盖）；新增 `--build`（可选 `--release`）先执行 `flutter build apk` 再上传；未指定 `--apk` 时自动选取最新 APK（`--release` 优先 `app-release.apk`）；自动读取 `pubspec.yaml` 的 `x.y.z+n` 版本；支持 `--token` / `--email --password` 及环境变量 / 项目根 `.env` 中的 `WALLORA_ADMIN_TOKEN`、`WALLORA_ADMIN_EMAIL`、`WALLORA_ADMIN_PASSWORD`。
+- **管理端应用发布**：上传 APK 文件名含 `x.y.z+code`（如 `wallora-0.1.9+10.apk`）时自动回填版本名与 versionCode；归档版本合并重复的「发布 / 回滚」为单个按钮（低于当前发布版本时显示「回退分发」并提示仅对未升级用户生效）；上传弹窗提示一键发布命令。
+- **验证**：`flutter analyze` 无问题、`flutter test test/update_test.dart` 5 项通过；`tools/publish-mobile-update.mjs` 语法检查与帮助输出正常；admin-web `npm run build` 通过。
+
+## 2026-12-23 · 移动端多样化看图与用户上传共享（v1.4.49 第 2 项，V27 / V28）
+
+- **翻看（探探式左右滑）**：Flyway V27 新增 `cms_swipe_feedbacks` / `cms_swipe_preferences`（登录用户与游客 `deviceFp` 两套部分唯一索引）；`SwipeService` 过滤已反馈图片、按分类与标签累计偏好权重排序，反馈 upsert 幂等，撤回反向扣减偏好且仅撤销本次 like 自动创建的收藏；批量查标签避免 N+1；接入层使用服务层 `ImageSummary`，保持 ArchUnit 分层边界。
+- **接口**：`GET /api/v1/swipe/feed`、`POST /api/v1/swipe/feedback`、`DELETE /api/v1/swipe/feedback/{imageId}`；游客与登录用户均可用，偏好只作用于翻看队列，不影响公开列表与搜索排序。
+- **UGC 投稿**：Flyway V28 新增 `cms_image_submissions`（`PENDING/APPROVED/REJECTED/REVOKED`）；必须登录、先审后发；JPEG/PNG/WebP/GIF、≤20MB、最长边 ≥600px、每日 5 张、SHA-256 去重、EXIF/GPS 不公开；审核通过后创建公开图片（`source=ugc`、`UGC 用户授权`）并事务提交后调度 `thumb` + `blur` 派生，驳回/撤回删除对象，已通过可下架停用关联图片；错误码 `41002` / `42201`。
+- **接口与权限**：C 端 `GET/POST /api/v1/submissions`、`DELETE /api/v1/submissions/{id}`；管理端 `GET /api/admin/submissions?status=`、`POST /{id}/approve|reject|takedown`（`images:write`）。OpenAPI 与 admin-web / portal-web `api-types.ts` 已重生成。
+- **三端页面**：移动端底部新增「翻看」页签（卡片堆叠、拖拽手势、喜欢/不喜欢/撤回、详情跳转），「我的」与首页顶栏进入「上传共享 / 我的投稿」（原生选图、授权声明、投稿状态与撤回），`ApiClient` 新增 multipart 上传；管理端新增「内容管理 → 投稿审核」页（状态筛选、预览、修正分类与标题、通过 / 驳回 / 下架）。
+- **验证**：`SwipeServiceTest`、`SwipeControllerTest`、`UgcSubmissionServiceTest`、`SubmissionControllerTest`、`ModuleBoundaryTest` 通过；`flutter analyze` 零问题、`flutter test` 29 项通过；admin-web / portal-web 构建与 UI 冒烟通过（管理端 14 项菜单、投稿审核与应用发布，零控制台错误）。
+- **移动端发版**：升级 `0.1.9+10`，构建 Debug APK 并经 `tools/publish-mobile-update.mjs --api` 后台发布；顺带修复 `AppReleaseService.upload` 在已有发布版本时 INSERT 早于 `archiveOthers` 触发 `uq_app_releases_published` 唯一索引冲突的问题（现先归档再保存），补回归测试 `uploadArchivesBeforeInsertToAvoidPartialUniqueConflict`。
+
+## 2026-12-23 · PC 用户端沉浸式看图（v1.4.49 第 1 项）
+
+- 在现有灯箱内新增沉浸模式开关（保留普通灯箱）：`F` 键或信息栏「沉浸看图」按钮进入全屏，信息栏隐藏、悬浮工具条自动淡出并在鼠标移动/按键时唤回；偏好记忆到 `localStorage`。首页首屏 CTA 另加「沉浸看图」直达按钮（`openImmersive` 首帧进入沉浸态），无需先点开图片再二次切换。
+- 支持 `←` / `→` 切换当前列表相邻图片（上下文由 `LightboxContext` 传入首页首屏 / 瀑布流 / 探索 / 收藏 / 幻映秀场）、`+` / `-` / `0` 与滚轮 / 双击缩放（100%–400%）、缩放后拖拽平移；`Esc` 先退出沉浸，再按一次关闭灯箱。
+- 保留收藏、下载原图、复制链接与标签跳转；同步修复 UI 冒烟脚本中已删除的「插画与动漫」分类引用为「二次元」，新增 4 项沉浸式断言，门户 80 项冒烟全通过、无控制台错误。
+
+## 2026-12-23 · 应用发布后台化（ADR-010 / V26，v1.4.49 第 3 项）
+
+- **后端**：新增 `wallora-release` 模块与 `sys_app_releases`（Flyway V26），APK 经 `StorageService` 归档，数据库只存 key / 大小 / SHA-256 / 更新说明 / 状态 / 强制更新与最低兼容 `versionCode`；同渠道仅一条 `PUBLISHED`，`versionCode` 严格递增，历史版本可发布/回滚，超出 `wallora.release.max-history`（默认 20）清理最旧归档包。
+- **接口**：管理端 `/api/admin/releases`（GET/POST 上传、publish/rollback/unpublish，权限点 `releases:manage`）；公开兼容路径 `/wallora-update/latest.json`（平铺 JSON，旧版 App 无需改动）与 `/wallora-update/wallora-android.apk` 由后端动态输出，另加 `/api/v1/app/releases/latest` 与不可变历史下载；错误码 46200/46400/46900。
+- **管理端**：「系统管理 → 应用发布」页，支持上传 APK、版本策略（强制更新 / 最低版本 / 渠道）、发布 / 下线 / 回滚 / 历史包下载；OpenAPI 与两端 api-types 已重生成。
+- **部署**：nginx 移除 `html/wallora-update/` 静态目录 alias，改为原样反代 `/wallora-update/` 与 `/wallora/wallora-update/`，并为 APK 上传放宽 `client_max_body_size 600m`；模板 `deploy/nginx-wallora.conf`，`tools/publish-mobile-update.mjs` 支持 `--api` 后台发布（保留 `--out` 兼容模式）。
+- **验证**：`AppReleaseServiceTest` / `AppReleaseControllerTest` / `ModuleBoundaryTest` 与 admin-web 构建通过。
+
+## 2026-12-23 · Chrome 扩展 0.5.14（清理页面标题开头的未读通知计数前缀）
+
+- **原因**：X / Twitter 等站点会把未读通知数拼在标签页标题最前面，例如 `"(1) 雪＊@... (@handle) / X"`；扩展把 `document.title` 作为 `pageTitle` 推送给后端，Push 入库时用 `pageTitle` 作为图片标题，于是管理端部分图片标题开头出现 `(1)`。
+- **修复**：`shared.js` 新增 `cleanPageTitle`（去除开头半角/全角括号或方括号中的数字，如 `(1) `、`（3）`、`[12] `）；扫描（`scanPageImages` 内联同逻辑）、面板扫描与右键单图推送提交 `pageTitle` 前均清理；历史已入库的 `chrome-push` 图片标题不受代码修复影响，需要另行清理。
+- **测试**：headless 模拟验证 `cleanPageTitle` 对 `(1) 雪＊ (@yukisakura123) / X`、`（3） 标题`、`[12] 标题`、普通标题的处理，以及推送 manifest 的 `pageTitle` 不再带 `(1)` 前缀。
+
+## 2026-12-23 · Chrome 扩展 0.5.13（底部操作栏：结果信息移到按钮下方整行显示）
+
+- 底部 footer 改为上下两行：第一行按钮（保存到本地 / 推送到 Wallora）右对齐，第二行结果/状态信息（如「已推送：新入队 14，重复跳过 100；入库 14，失败 0；已取消 114 张已提交项的勾选」）占满整行并按宽度自动换行，不再和按钮挤在左侧。
+- 状态信息为空时不占额外高度；headless 测试验证结果区域位于按钮下方（resultTop ≥ buttonBottom）且宽度占满底部整行。
+
+## 2026-12-23 · Chrome 扩展 0.5.12（推送前并发抓取图片字节，显示进度）
+
+- **问题**：选择 100 张图片推送耗时 1 分多钟。主要原因之一是扩展原先逐张串行调用 `chrome.scripting.executeScript(captureImageBytes)` 在页面内 `fetch` 图片字节，100 张按每张 0.5~1 秒计算就会耗时 50~100 秒；单张图片 fetch 也没有超时保护，慢图会拖住整批。
+- **改版**：新增 `capturePickedFiles` 以最多 6 个并发 worker 抓取勾选图片字节（单张失败自动回退 URL 模式），抓取过程每 5 张更新提示「正在抓取图片字节 x/N…」，抓取完成后显示「正在上传并入库 N 张图片（服务端处理中，请稍候）…」；`captureImageBytes` 的每次 fetch 增加 15 秒 AbortController 超时。
+- **测试**：headless 模拟 12 张、单张 60ms 延迟场景，实测并发上限 6、总耗时约 339ms（串行理论约 720ms），一次 multipart 请求提交 12 张并正确清空成功项勾选；原有扫描/清除/帮助等回归测试通过。
+- **服务端说明**：100 张总耗时还取决于服务端工作线程 `wallora.ingest.worker-threads`（默认 4，可用 `WALLORA_INGEST_WORKERS` 调整，建议不超过数据库连接池）与单张图片元信息解析/存储耗时；派生图已异步生成不阻塞推送响应。
+
+## 2026-12-23 · Chrome 扩展 0.5.11（从此处扫 / 继续向下扫描后停留在扫描位置）
+
+- **问题**：此前扫描结束后统一恢复原滚动位置（为了不把用户留在页底），导致从手动滚动位置点「从此处扫」时，页面先向下扫描、结束时又突然跳回起点，看起来像向上回去且不清楚扫描方向。
+- **调整**：`scanPageImages` 增加 `keepScrollPosition`（`fromCurrent` 与 `resumeFrom` 为 true）：扫描结束后不恢复原滚动位置，停留在本次扫描到的位置（到底则为页面底部，超时则为最后一段位置）；「重扫」仍从顶部开始并恢复原滚动位置。提示文案明确为「正在从此处向下扫描…」「从此处向下扫描完成 / 继续向下扫描完成」，超时停下时提示「已停在扫描位置，可继续向下扫」，到页面底部提示「已到页面底部」。
+- **测试**：headless 模拟验证从此处扫/继续扫结束后滚动条停在新位置（不再跳回起点），重扫仍恢复原位置，以及并发取消、清除结果、帮助说明等回归用例通过。
+
 ## 2026-12-22 · Chrome 扩展 0.5.8 / 0.5.9 / 0.5.10（拆分「清除筛选」与「清除结果」，清除筛选紧跟网址）
 
 - **筛选区「清除筛选」**：原「清除」移至筛选药丸之后，改为虚线药丸「清除筛选」，仅清空尺寸 / 类型 / 网址筛选并恢复默认方形布局，不影响扫描结果与勾选；无生效筛选时禁用；结果栏提示「已清除筛选并恢复默认布局」。0.5.9 曾压缩窄侧边栏（< 520px）下筛选药丸与按钮内边距以塞进同一行；0.5.10 已还原药丸原始尺寸，宽面板时「清除筛选」在网址后同一行，窄侧边栏放不下时自动换行到下一行左侧、位于扫描操作按钮之前。

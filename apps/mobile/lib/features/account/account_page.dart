@@ -8,6 +8,7 @@ import '../../core/session.dart';
 import '../../core/settings/app_settings.dart';
 import '../../shared/widgets.dart';
 import '../settings/settings_page.dart';
+import '../submission/submission_page.dart';
 import 'login_page.dart';
 
 /// 个人中心：可更换的用户头像、登录态信息、设置入口、下载额度说明与关于信息。
@@ -32,6 +33,12 @@ class _AccountPageState extends State<AccountPage> {
   void _openSettings() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+    );
+  }
+
+  Future<void> _openSubmissions() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => SubmissionPage(session: widget.session)),
     );
   }
 
@@ -297,6 +304,13 @@ class _AccountPageState extends State<AccountPage> {
                   label: const Text('退出登录'),
                 ),
               const SizedBox(height: 14),
+              _SettingsEntry(
+                icon: Icons.cloud_upload_outlined,
+                title: '上传共享 / 我的投稿',
+                subtitle: '选图投稿、审核状态与撤回',
+                onTap: _openSubmissions,
+              ),
+              const SizedBox(height: 10),
               _SettingsEntry(onTap: _openSettings),
               const SizedBox(height: 20),
               _SectionLabel('下载与额度'),
@@ -353,9 +367,17 @@ class _AccountPageState extends State<AccountPage> {
 }
 
 class _SettingsEntry extends StatelessWidget {
-  const _SettingsEntry({required this.onTap});
+  const _SettingsEntry({
+    required this.onTap,
+    this.icon = Icons.settings_rounded,
+    this.title = '设置',
+    this.subtitle = '主题模式 · 背景图 · 悬浮导航 · 缓存',
+  });
 
   final VoidCallback onTap;
+  final IconData icon;
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -380,7 +402,7 @@ class _SettingsEntry extends StatelessWidget {
                   color: p.accent.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(11),
                 ),
-                child: Icon(Icons.settings_rounded, color: p.accent, size: 19),
+                child: Icon(icon, color: p.accent, size: 19),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -388,12 +410,12 @@ class _SettingsEntry extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '设置',
+                      title,
                       style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: p.textPrimary),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '主题模式 · 背景图 · 悬浮导航 · 缓存',
+                      subtitle,
                       style: TextStyle(fontSize: 12, color: p.textMuted),
                     ),
                   ],

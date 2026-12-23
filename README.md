@@ -140,7 +140,7 @@ cd apps/portal-web && npm install && npm run gen:api && npm run dev
 - 阶段 1 主体已落地：服务端 + 管理端 + 用户端（本地联调通过），`mvn test` 315 项通过（含 ArchUnit），两端 `build` 通过，Playwright UI 冒烟通过（用户端 76 项、零控制台错误）
 - 数据库：Flyway **V1–V25**，按模块前缀 `sys_` / `cms_` / `stat_` / `quota_` / `ingest_` / `storage_settings`
 - 管理系统 12 项菜单（工作台、图片库、分类、标签、命名词库、首屏精选、图源、采集任务、校验组件、用户、角色、存储）；用户端含首页、探索、灯箱、收藏、登录注册与幻映秀场 17 幕
-- 采集扩展（ADR-009）：图源官网维护、单文件预设、图片元信息落库、Push 收件箱与 `chrome-push` 适配器；Chrome 扩展（`apps/chrome-extension`，0.5.10）支持侧边栏/浮动面板、顶部功能说明悬浮层、长页自动分段滚动扫描与「继续」接续、「从此处扫」手动滚动下扫、尺寸/类型/布局/网址筛选、本地下载、批量推送及推送后自动清理成功项勾选
+- 采集扩展（ADR-009）：图源官网维护、单文件预设、图片元信息落库、Push 收件箱与 `chrome-push` 适配器；Chrome 扩展（`apps/chrome-extension`，0.5.16）支持侧边栏/浮动面板、顶部功能说明悬浮层、长页自动分段滚动扫描与「继续」接续、「从此处扫」手动滚动下扫、尺寸/类型/布局/网址筛选、本地下载、批量推送及推送后自动清理成功项勾选
 - 派生图：入库后后台生成 `thumb`（960）/ `blur`（20），支持 WebP（纯 Java）与 AVIF（`ffmpeg` 回退）源图解码，历史缺图可调用 `POST /api/admin/images/derivatives/backfill` 补齐
 - 安卓端（`apps/mobile`，Flutter 3.50）：Android MVP 已落地——瀑布流与分类/小类筛选、分类页、搜索、详情与全屏查看器、收藏、登录注册、游客态、保存相册、设壁纸；个人中心头像、设置页（跟随系统 / 亮色 / 暗色、纯色 / 渐变 / 图片背景、悬浮导航、缓存清理、服务端地址、应用内检查更新）；默认全屏悬浮毛玻璃导航；`flutter analyze` 零问题、`flutter test` 26 项通过、0.1.5+6 Debug APK 已发布更新清单并真机验证；`RemoteImage` 使用磁盘缓存字节 + `Image.memory`，修复真机模糊占位不消退的问题
 - 端口与局域网入口：后端 `17080`、管理端 dev `17000`、用户端 dev `17001`；统一走 nginx 80 端口按项目前缀映射 `/wallora/` → `17080`（备用网关 `17088`，见 [移动端联调指南](./docs/development/mobile-debugging.md)）

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Wallora 图片采集",
-  "version": "0.5.10",
+  "version": "0.5.16",
   "description": "在网页中勾选图片并推送到 Wallora（个人留存，入库为私有 PRIVATE）",
   "permissions": [
     "activeTab",

@@ -54,6 +54,37 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: shot('02-lightbox.png') });
 
+  // 2.1 沉浸式看图：F 进入、→ 切换相邻图、+ 缩放、Esc 退出沉浸（再按 Esc 关闭灯箱）
+  const initialImageId = new URL(page.url()).searchParams.get('image');
+  await page.keyboard.press('f');
+  await page.waitForSelector('.lightbox.is-immersive');
+  const infoDisplay = await page.locator('.lightbox-info').evaluate((el) => getComputedStyle(el).display);
+  check('沉浸模式隐藏信息栏并展示悬浮工具条', infoDisplay === 'none' && (await page.locator('.immersive-bar').count()) === 1, `info=${infoDisplay}`);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction((prev) => new URL(window.location.href).searchParams.get('image') !== prev, initialImageId, { timeout: 5000 });
+  const nextImageId = new URL(page.url()).searchParams.get('image');
+  check('沉浸模式支持方向键切换同列表相邻图片', Boolean(nextImageId) && nextImageId !== initialImageId, `${initialImageId} → ${nextImageId}`);
+  await page.keyboard.press('+');
+  await page.waitForSelector('.lightbox-img.is-loaded', { timeout: 15000 });
+  const zoomText = await page.locator('.immersive-zoom').innerText();
+  check('沉浸模式支持缩放', zoomText === '150%', zoomText);
+  await page.screenshot({ path: shot('02b-immersive.png') });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.lightbox.is-immersive', { state: 'detached' });
+  check('Esc 先退出沉浸而不关闭灯箱', (await page.locator('.lightbox').count()) === 1);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.lightbox', { state: 'detached' });
+  await page.locator('.hero-cta button', { hasText: '沉浸看图' }).click();
+  await page.waitForSelector('.lightbox.is-immersive');
+  check('首页「沉浸看图」入口直接进入沉浸态', (await page.locator('.immersive-bar').count()) === 1);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.lightbox.is-immersive', { state: 'detached' });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.lightbox', { state: 'detached' });
+  await page.locator('.hero-card--1').click();
+  await page.waitForSelector('.lightbox-panel');
+  await page.waitForSelector('.lightbox-img.is-loaded', { timeout: 15000 });
+
   await page.getByRole('button', { name: /登录后收藏/ }).click();
   await page.waitForSelector('.modal-card');
   const modalTitle = await page.locator('.modal-title').innerText();
@@ -96,9 +127,9 @@ try {
   await page.screenshot({ path: shot('07-explore-search.png') });
   await page.getByRole('button', { name: '清除筛选' }).first().click();
   await page.waitForTimeout(500);
-  // 两级分类：先选一级类目「插画与动漫」，再选二级分类「动漫」
-  await page.getByRole('button', { name: /插画与动漫/ }).click();
-  await page.waitForFunction(() => window.location.search.includes('category=illustration-anime'), null, { timeout: 5000 });
+  // 两级分类：先选一级类目「二次元」，再选二级分类「动漫」
+  await page.getByRole('button', { name: /二次元/ }).click();
+  await page.waitForFunction(() => window.location.search.includes('category=anime-culture'), null, { timeout: 5000 });
   await page.waitForSelector('.subcat-strip .cat-chip--sub');
   const subCatCount = await page.locator('.subcat-strip .cat-chip--sub').count();
   check('分类树二级筛选条出现', subCatCount >= 2, `${subCatCount} 个子分类`);

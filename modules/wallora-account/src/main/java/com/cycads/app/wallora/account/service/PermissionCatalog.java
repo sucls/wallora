@@ -30,7 +30,8 @@ public final class PermissionCatalog {
             new Def("ingest:run", "采集任务", "发起采集", "创建/执行采集任务，手工触发采集批次"),
             new Def("users:manage", "系统管理", "用户管理", "查看账号、修改昵称、角色与启用状态"),
             new Def("roles:manage", "系统管理", "角色管理", "维护自定义角色与权限点分配"),
-            new Def("storage:manage", "系统管理", "存储管理", "编辑 S3 配置、探测、同步与切换存储模式")
+            new Def("storage:manage", "系统管理", "存储管理", "编辑 S3 配置、探测、同步与切换存储模式"),
+            new Def("releases:manage", "系统管理", "应用发布", "上传 APK 版本、发布 / 下线 / 回滚与强制更新设置")
     );
 
     private static final Set<String> KEYS;

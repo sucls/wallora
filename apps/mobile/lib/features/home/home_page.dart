@@ -8,6 +8,7 @@ import '../../core/settings/app_settings.dart';
 import '../../shared/widgets.dart';
 import '../detail/detail_page.dart';
 import '../search/search_page.dart';
+import '../submission/submission_page.dart';
 
 /// 首页：首页主视觉条 + 类目筛选 + 双列瀑布流无限滚动。
 class HomePage extends StatefulWidget {
@@ -175,12 +176,23 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openSubmissions() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => SubmissionPage(session: widget.session)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Wallora'),
         actions: [
+          IconButton(
+            tooltip: '上传共享',
+            onPressed: _openSubmissions,
+            icon: const Icon(Icons.add_photo_alternate_outlined, size: 24),
+          ),
           IconButton(
             tooltip: '搜索',
             onPressed: _openSearch,

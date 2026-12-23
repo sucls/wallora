@@ -137,6 +137,19 @@ class Session extends ChangeNotifier {
     }
   }
 
+  /// 同步服务端的收藏状态（如翻看 like 自动收藏 / 撤回自动收藏）。
+  void syncFavorite(int imageId, bool favorited) {
+    if (favoriteIds.contains(imageId) == favorited) return;
+    final next = Set<int>.of(favoriteIds);
+    if (favorited) {
+      next.add(imageId);
+    } else {
+      next.remove(imageId);
+    }
+    favoriteIds = next;
+    notifyListeners();
+  }
+
   /// 收藏 / 取消收藏；未登录时抛出 [AuthRequiredException]，由页面引导登录。
   Future<bool> toggleFavorite(int imageId) async {
     if (!isLoggedIn) throw const AuthRequiredException();

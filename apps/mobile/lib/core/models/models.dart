@@ -196,6 +196,127 @@ class ImagePage {
       );
 }
 
+/// 翻看卡片（探探式左右滑动）：ratio 为 height / width。
+class SwipeCard {
+  const SwipeCard({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.width,
+    required this.height,
+    required this.ratio,
+    required this.dominantColor,
+    required this.categoryId,
+    required this.imageUrl,
+    this.thumbUrl,
+    this.blurDataUrl,
+  });
+
+  final int id;
+  final String title;
+  final String? author;
+  final int width;
+  final int height;
+  final double ratio;
+  final String? dominantColor;
+  final int? categoryId;
+  final String imageUrl;
+  final String? thumbUrl;
+  final String? blurDataUrl;
+
+  /// 卡片优先展示缩略图（最长边 960），缺失时回退原图；点开详情再加载高清原图。
+  String get listImageUrl {
+    final thumb = thumbUrl;
+    return (thumb != null && thumb.isNotEmpty) ? thumb : imageUrl;
+  }
+
+  factory SwipeCard.fromJson(Map<String, dynamic> json) => SwipeCard(
+        id: _asInt(json['id']),
+        title: json['title'] as String? ?? '',
+        author: json['author'] as String?,
+        width: _asInt(json['width']),
+        height: _asInt(json['height']),
+        ratio: _asDouble(json['ratio']),
+        dominantColor: json['dominantColor'] as String?,
+        categoryId: _asNullableInt(json['categoryId']),
+        imageUrl: json['imageUrl'] as String? ?? '',
+        thumbUrl: json['thumbUrl'] as String?,
+        blurDataUrl: json['blurDataUrl'] as String?,
+      );
+}
+
+class SwipeFeed {
+  const SwipeFeed({required this.items, this.nextCursor});
+
+  final List<SwipeCard> items;
+  final String? nextCursor;
+
+  factory SwipeFeed.fromJson(Map<String, dynamic> json) => SwipeFeed(
+        items: _asMapList(json['items']).map(SwipeCard.fromJson).toList(),
+        nextCursor: json['nextCursor'] as String?,
+      );
+}
+
+/// 用户投稿状态：PENDING / APPROVED / REJECTED / REVOKED。
+class SubmissionView {
+  const SubmissionView({
+    required this.id,
+    required this.userId,
+    required this.title,
+    required this.fileSize,
+    required this.contentType,
+    required this.sha256,
+    required this.width,
+    required this.height,
+    required this.status,
+    this.categoryId,
+    this.notes,
+    this.imageId,
+    this.reviewReason,
+    this.previewUrl,
+    this.createdAt,
+    this.reviewedAt,
+  });
+
+  final int id;
+  final int userId;
+  final String title;
+  final int? categoryId;
+  final String? notes;
+  final int fileSize;
+  final String contentType;
+  final String sha256;
+  final int width;
+  final int height;
+  final String status;
+  final int? imageId;
+  final String? reviewReason;
+  final String? previewUrl;
+  final String? createdAt;
+  final String? reviewedAt;
+
+  bool get isPending => status == 'PENDING';
+
+  factory SubmissionView.fromJson(Map<String, dynamic> json) => SubmissionView(
+        id: _asInt(json['id']),
+        userId: _asInt(json['userId']),
+        title: json['title'] as String? ?? '',
+        categoryId: _asNullableInt(json['categoryId']),
+        notes: json['notes'] as String?,
+        fileSize: _asInt(json['fileSize']),
+        contentType: json['contentType'] as String? ?? '',
+        sha256: json['sha256'] as String? ?? '',
+        width: _asInt(json['width']),
+        height: _asInt(json['height']),
+        status: json['status'] as String? ?? '',
+        imageId: _asNullableInt(json['imageId']),
+        reviewReason: json['reviewReason'] as String?,
+        previewUrl: json['previewUrl'] as String?,
+        createdAt: json['createdAt'] as String?,
+        reviewedAt: json['reviewedAt'] as String?,
+      );
+}
+
 class CategoryNode {
   const CategoryNode({
     required this.id,

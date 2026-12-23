@@ -17,11 +17,13 @@ public enum ErrorCode {
 
     /** 配额 41xxx */
     QUOTA_EXCEEDED(41001, 429, "今日下载额度已用完"),
+    UGC_QUOTA_EXCEEDED(41002, 429, "今日投稿额度已用完"),
 
     /** 内容与权益 42xxx */
     VARIANT_UNAVAILABLE(42001, 403, "当前等级不支持该分辨率"),
     CONTENT_NOT_PUBLISHED(42002, 404, "内容未上架"),
     CONTENT_BAD_REQUEST(42200, 400, "内容参数不合法"),
+    UGC_CONFLICT(42201, 409, "投稿状态冲突"),
 
     /** 采集 43xxx */
     INGEST_SOURCE_DISABLED(43001, 409, "图源已停用"),
@@ -33,7 +35,12 @@ public enum ErrorCode {
 
     /** 存储 45xxx */
     STORAGE_BAD_REQUEST(45200, 400, "存储参数不合法"),
-    STORAGE_IO_FAILED(45201, 500, "存储读写失败");
+    STORAGE_IO_FAILED(45201, 500, "存储读写失败"),
+
+    /** 应用发布 46xxx */
+    RELEASE_BAD_REQUEST(46200, 400, "应用发布参数不合法"),
+    RELEASE_NOT_FOUND(46400, 404, "应用发布版本不存在"),
+    RELEASE_CONFLICT(46900, 409, "应用发布版本冲突");
 
     private final int code;
     private final int httpStatus;

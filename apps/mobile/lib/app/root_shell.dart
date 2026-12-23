@@ -8,9 +8,10 @@ import '../features/account/account_page.dart';
 import '../features/categories/categories_page.dart';
 import '../features/favorites/favorites_page.dart';
 import '../features/home/home_page.dart';
+import '../features/swipe/swipe_page.dart';
 import 'theme.dart';
 
-/// 主框架：底部导航（发现 / 分类 / 收藏 / 我的）。
+/// 主框架：底部导航（发现 / 翻看 / 分类 / 收藏 / 我的）。
 /// 全屏悬浮模式（默认）：内容延伸到屏幕底部，导航胶囊以毛玻璃悬浮在内容之上。
 class RootShell extends StatefulWidget {
   const RootShell({super.key, required this.session});
@@ -26,6 +27,7 @@ class _RootShellState extends State<RootShell> {
 
   late final List<Widget> _pages = [
     HomePage(session: widget.session),
+    SwipePage(session: widget.session),
     CategoriesPage(session: widget.session),
     FavoritesPage(session: widget.session),
     AccountPage(session: widget.session),
@@ -33,6 +35,7 @@ class _RootShellState extends State<RootShell> {
 
   static const _tabs = [
     (icon: Icons.explore_outlined, selectedIcon: Icons.explore_rounded, label: '发现'),
+    (icon: Icons.swipe_rounded, selectedIcon: Icons.favorite_rounded, label: '翻看'),
     (icon: Icons.grid_view_outlined, selectedIcon: Icons.grid_view_rounded, label: '分类'),
     (icon: Icons.favorite_border_rounded, selectedIcon: Icons.favorite_rounded, label: '收藏'),
     (icon: Icons.person_outline_rounded, selectedIcon: Icons.person_rounded, label: '我的'),

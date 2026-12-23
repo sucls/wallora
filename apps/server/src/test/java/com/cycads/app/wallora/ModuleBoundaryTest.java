@@ -24,6 +24,7 @@ class ModuleBoundaryTest {
     private static final String QUOTA = "com.cycads.app.wallora.quota..";
     private static final String STORAGE = "com.cycads.app.wallora.storage..";
     private static final String PIPELINE = "com.cycads.app.wallora.pipeline..";
+    private static final String RELEASE = "com.cycads.app.wallora.release..";
     private static final String API = "com.cycads.app.wallora.api..";
     private static final String WEB = "com.cycads.app.wallora.web..";
 
@@ -45,7 +46,7 @@ class ModuleBoundaryTest {
     static final ArchRule commonIsBottomKernel = noClasses()
             .that().resideInAPackage(COMMON)
             .should().dependOnClassesThat().resideInAnyPackage(
-                    CONTENT, INGEST, ACCOUNT, QUOTA, STORAGE, PIPELINE, API, WEB);
+                    CONTENT, INGEST, ACCOUNT, QUOTA, STORAGE, PIPELINE, RELEASE, API, WEB);
 
     /** 业务模块之间互不直接依赖（需要数据时走对方服务）。 */
     @ArchTest
@@ -61,7 +62,13 @@ class ModuleBoundaryTest {
     @ArchTest
     static final ArchRule accountIsIndependent = noClasses()
             .that().resideInAPackage(ACCOUNT)
-            .should().dependOnClassesThat().resideInAnyPackage(CONTENT, INGEST, QUOTA);
+            .should().dependOnClassesThat().resideInAnyPackage(CONTENT, INGEST, QUOTA, RELEASE);
+
+    /** 应用发布只依赖 common / storage，不依赖内容与采集业务模块。 */
+    @ArchTest
+    static final ArchRule releaseIsIndependent = noClasses()
+            .that().resideInAPackage(RELEASE)
+            .should().dependOnClassesThat().resideInAnyPackage(CONTENT, INGEST, ACCOUNT, QUOTA, PIPELINE);
 
     @ArchTest
     static final ArchRule quotaIsIndependent = noClasses()
